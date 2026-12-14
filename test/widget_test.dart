@@ -1,0 +1,406 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:roadora/core/ui.dart';
+import 'package:roadora/features/fleet/domain.dart';
+import 'package:roadora/main.dart';
+import 'package:roadora/features/account/auth.dart';
+import 'package:roadora/features/fleet/home.dart';
+import 'package:roadora/features/owner/dashboard.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:roadora/features/booking/invoice.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+final car = <String, dynamic>{
+  'id': 1,
+  'brand': 'BMW',
+  'model': 'M5',
+  'category_id': 1,
+  'year': 2024,
+  'daily': 14000,
+  'weekly': 90000,
+  'monthly': 300000,
+  'deposit': 50000,
+  'location': 'Kabul',
+  'images': ['/fleet/test.jpg'],
+  'available': true,
+  'featured': true,
+  'rating': 4.8,
+  'transmission': 'Automatic',
+  'fuel': 'Petrol',
+  'seats': 5,
+  'features': ['Bluetooth'],
+  'description': 'Test drive',
+  'busy': [],
+  'delivery': true,
+};
+
+class TestApi extends RentalApi {
+  List<String> selected = [];
+  TestApi(super.prefs) {
+    token = 'test';
+    device = 'test-device';
+  }
+  @override
+  Future<Json> get(String path) async => switch (path) {
+    'me' => {
+      'name': 'Sara Smith',
+      'id': 5,
+      'email': 'sara@example.org',
+      'role': 'customer',
+    },
+    'favorites' => {'ids': <int>[]},
+    'catalog' => {
+      'vehicles': [car],
+      'currencies': {'USD': 1},
+      'categories': [
+        {'name': 'Sedan', 'id': 1},
+      ],
+      'promotions': [
+        {'title': 'Weekend escape', 'code': 'DRIVE20', 'percent': 20},
+      ],
+      'services': {
+        'driver': 3500,
+        'insurance': 1200,
+        'child_seat': 500,
+        'delivery': 2000,
+      },
+    },
+    _ => {'data': <Json>[]},
+  };
+  @override
+  Future<Json> post(String path, [Object? data]) async {
+    if (path == 'quote') {
+      selected = List<String>.from((data as Json)['services'] ?? []);
+    }
+    return {
+      'days': 3,
+      'total': 92000,
+      'rental': 42000,
+      'discount': 0,
+      'deposit': 50000,
+      'extras': {},
+    };
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'Available local cars come first and back-to-back bookings are skipped',
+    () {
+      final start = DateTime.now().toUtc().add(const Duration(days: 2));
+      final request = DateTimeRange(
+        start: start,
+        end: start.add(const Duration(days: 3)),
+      );
+      String at(int day) => start.add(Duration(days: day)).toIso8601String();
+      final booked = {
+        ...car,
+        'busy': [
+          [at(3), at(5)],
+          [at(1), at(3)],
+          [at(8), at(9)],
+        ],
+      };
+      final remote = {...car, 'location': 'Herat'};
+      expect(availableFirst([booked, remote, car], request, city: 'Kabul'), [
+        car,
+        remote,
+        booked,
+      ]);
+      final alternative = booked.nextOpenPeriod(request)!;
+      expect(alternative.start.toUtc(), DateTime.parse(at(5)));
+      expect(alternative.duration, request.duration);
+      expect(booked.availableFor(alternative), isTrue);
+      expect({...car, 'available': false}.nextOpenPeriod(request), isNull);
+      expect(
+        filterFleet(
+          [
+            car,
+            {...remote, 'featured': false},
+          ],
+          {'featured': true, 'search': 'm5   BMW'},
+          request,
+        ),
+        [car],
+      );
+    },
+  );
+
+  Future<void> show(
+    WidgetTester tester,
+    Widget child, {
+    String locale = 'en',
+    double scale = 1,
+    Size size = const Size(320, 590),
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({'lang': locale});
+    final api = TestApi(await SharedPreferences.getInstance());
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(api)],
+        child: MaterialApp(
+          theme: rentalTheme(locale != 'en', locale),
+          supportedLocales: const [Locale('en'), Locale('fa'), Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          locale: Locale(locale),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: Scaffold(body: child),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('BNZ uses the Mercedes-Benz logo in both brand lists', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      ProviderScope(
+        overrides: [
+          catalogProvider.overrideWith(
+            (ref) async => {
+              'vehicles': [
+                {...car, 'brand': 'BNZ', 'model': 'C300'},
+              ],
+            },
+          ),
+        ],
+        child: const Home(),
+      ),
+    );
+    final logo = find.image(
+      const ExactAssetImage('assets/brands/mercedes-benz.png', scale: 5),
+    );
+    expect(find.text('BNZ'), findsOneWidget);
+    expect(logo, findsOneWidget);
+    await tester.tap(find.text('See all').first);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: find.byType(ListTile), matching: logo),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('A long owner form validates fields above the viewport', (
+    tester,
+  ) async {
+    await show(tester, const Listing(null));
+    await tester.ensureVisible(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Required'), findsWidgets);
+    expect(find.text('Select category'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Select category')).dy,
+      inInclusiveRange(56.0, 480.0),
+    );
+    expect(
+      tester.getTopLeft(find.byType(TextField).first).dy,
+      inInclusiveRange(56.0, 560.0),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Password visibility and email survive sign-in mode changes', (
+    tester,
+  ) async {
+    await show(tester, const Login());
+    await tester.enterText(find.byType(TextField).first, 'user@example.org');
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField).last).obscureText,
+      isFalse,
+    );
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(find.text('user@example.org'), findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+  });
+
+  for (final locale in ['en', 'fa', 'ar']) {
+    testWidgets('Home with scaled text on a narrow screen in $locale', (
+      tester,
+    ) async {
+      await show(tester, const Home(), locale: locale, scale: 1.6);
+      await tester.drag(find.byType(ListView).first, const Offset(0, -380));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+  test(
+    'PDF invoice includes a rental and return transaction for an RTL customer',
+    () async {
+      final bytes = await invoiceBytes(
+        {
+          'id': 13,
+          'customer': 'احمد',
+          'vehicle': car,
+          'quote': {
+            'days': 3,
+            'total': 92000,
+            'rental': 42000,
+            'deposit': 50000,
+            'discount': 0,
+            'extras': <String, dynamic>{},
+          },
+          'extension_due': 0,
+          'pickup': 'کابل',
+          'dropoff': 'Office',
+          'start': '2027-01-01T09:00:00Z',
+          'end': '2027-01-04T09:00:00Z',
+          'payment': 'paid',
+          'deposit_status': 'released',
+          'status': 'completed',
+        },
+        [
+          {'id': 1, 'amount': 92000, 'kind': 'payment', 'method': 'cash'},
+          {
+            'id': 2,
+            'amount': -50000,
+            'kind': 'deposit_return',
+            'method': 'cash',
+          },
+        ],
+      );
+      expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+      expect(bytes.length, greaterThan(2000));
+    },
+  );
+
+  test('Search combines model, price, location and availability', () {
+    final dates = DateTimeRange(
+      start: DateTime.utc(2027, 1, 1),
+      end: DateTime.utc(2027, 1, 4),
+    );
+    final busy = {
+      ...car,
+      'busy': [
+        ['2027-01-03T00:00Z', '2027-01-08T00:00Z'],
+      ],
+    };
+    final adjacent = {
+      ...car,
+      'busy': [
+        ['2027-01-04T00:00Z', '2027-01-08T00:00Z'],
+      ],
+    };
+    expect(
+      filterFleet(
+        [adjacent, busy],
+        {
+          'search': 'bmw m5',
+          'location': 'Kabul',
+          'max': 14000,
+          'available': true,
+        },
+        dates,
+      ),
+      [adjacent],
+    );
+    expect(filterFleet([car], {'min': 14001}, dates), isEmpty);
+    expect(filterFleet([car], {'fuel': 'Diesel'}, dates), isEmpty);
+  });
+  testWidgets(
+    'Phone catalog, filters, booking quote, profile and RTL switching',
+    (tester) async {
+      tester.view.physicalSize = const Size(340, 750);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      final api = TestApi(await SharedPreferences.getInstance());
+      final container = ProviderContainer.test(
+        overrides: [apiProvider.overrideWithValue(api)],
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(container: container, child: const Roadora()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Hello, Sara'), findsOneWidget);
+      expect(find.text('Featured cars'), findsOneWidget);
+      await tester.tap(find.text('Explore'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Polo');
+      await tester.pumpAndSettle();
+      expect(find.text('No vehicles found'), findsOneWidget);
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Explore'));
+      await tester.pumpAndSettle();
+      expect(find.text('Polo'), findsOneWidget);
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Availability'), findsOneWidget);
+      await tester.tap(find.text('Reset filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Filters'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'BMW');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('BMW M5'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Book now'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reserve car'), findsOneWidget);
+      await tester.ensureVisible(find.text('Optional services'));
+      await tester.tap(find.text('Optional services'));
+      await tester.pumpAndSettle();
+      final driver = find.widgetWithText(SwitchListTile, 'Driver');
+      await tester.ensureVisible(driver);
+      await tester.tap(driver);
+      await tester.pumpAndSettle();
+      expect(api.selected, ['driver']);
+      expect(find.text('Driving license'), findsNothing);
+      await tester.tap(driver);
+      await tester.pumpAndSettle();
+      expect(api.selected, isEmpty);
+      await tester.scrollUntilVisible(
+        find.text('Driving license'),
+        140,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.scrollUntilVisible(
+        find.text('Confirm reservation'),
+        260,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text(r'$920'), findsOneWidget);
+      await tester.ensureVisible(find.text('Confirm reservation'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm reservation'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Upload the required documents.').hitTestable(),
+        findsOneWidget,
+      );
+      router.go('/profile');
+      await tester.pumpAndSettle();
+      expect(find.text('Preferences'), findsOneWidget);
+      for (final locale in ['fa', 'ar']) {
+        container.read(preferencesProvider.notifier).set('lang', locale);
+        container.read(preferencesProvider.notifier).set('theme', 'dark');
+        router.go('/');
+        await tester.pumpAndSettle();
+        expect(
+          Directionality.of(
+            tester.element(find.text(locale == 'ar' ? 'الرئيسية' : 'خانه')),
+          ),
+          TextDirection.rtl,
+        );
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+}

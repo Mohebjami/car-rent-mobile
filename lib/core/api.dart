@@ -1,0 +1,172 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:intl/intl.dart' show NumberFormat;
+import 'package:shared_preferences/shared_preferences.dart';
+
+typedef Json = Map<String, dynamic>;
+List<Json> records(dynamic input) => (input as List? ?? []).cast<Json>();
+String get origin {
+  const override = String.fromEnvironment('API_ORIGIN');
+  if (override.isNotEmpty) return override;
+  return !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+      ? 'http://10.0.2.2:8018'
+      : 'http://127.0.0.1:8018';
+}
+
+class RentalApi {
+  final dio = Dio(
+    BaseOptions(
+      baseUrl: '$origin/api/v1/',
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 30),
+      headers: {'Accept': 'application/json'},
+    ),
+  );
+  final vault = const FlutterSecureStorage();
+  String? token;
+  String? device;
+  Future<void> rememberDevice(String next) async {
+    final previous = device;
+    await post('devices', {
+      'token': next,
+      if (previous != null && previous != next) 'previous': previous,
+    });
+    device = next;
+    if (!kIsWeb) await vault.write(key: 'roadora-device', value: next);
+  }
+
+  final SharedPreferences prefs;
+  RentalApi(this.prefs) {
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (token != null) options.headers['Authorization'] = 'Bearer $token';
+          handler.next(options);
+        },
+      ),
+    );
+  }
+  Future<Json> get(String path) async => (await dio.get<Json>(path)).data!;
+  Future<Json> post(String path, [Object? data]) async =>
+      (await dio.post<Json>(path, data: data)).data!;
+  Future<void> delete(String path) async {
+    await dio.delete(path);
+  }
+
+  Future<void> save(String? value) async {
+    token = value;
+    if (kIsWeb) return;
+    if (value == null) {
+      await vault.delete(key: 'roadora-token');
+    } else {
+      await vault.write(key: 'roadora-token', value: value);
+    }
+  }
+}
+
+final apiProvider = Provider<RentalApi>(
+  (ref) => throw StateError('API not initialized'),
+);
+final accountProvider = AsyncNotifierProvider<Account, Json?>(Account.new);
+
+class Account extends AsyncNotifier<Json?> {
+  RentalApi get api => ref.read(apiProvider);
+  @override
+  Future<Json?> build() async {
+    api.token ??= kIsWeb ? null : await api.vault.read(key: 'roadora-token');
+    if (api.token == null) return null;
+    if (!kIsWeb) api.device ??= await api.vault.read(key: 'roadora-device');
+    try {
+      return await api.get('me');
+    } on DioException catch (e) {
+      if ([401, 403].contains(e.response?.statusCode)) {
+        await api.save(null);
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> authenticate(String path, Json input) async {
+    final result = await api.post(path, input);
+    await api.save(result['token']);
+    state = AsyncData(result['user']);
+  }
+
+  Future<void> updateProfile(String path, Object input) async {
+    state = AsyncData(await api.post(path, input));
+  }
+
+  Future<void> logout() async {
+    try {
+      await api.post('logout', {'device': api.device});
+    } on DioException catch (e) {
+      if (![401, 403].contains(e.response?.statusCode)) rethrow;
+    }
+    await api.save(null);
+    api.device = null;
+    if (!kIsWeb) await api.vault.delete(key: 'roadora-device');
+    state = const AsyncData(null);
+  }
+}
+
+final catalogProvider = FutureProvider<Json>(
+  (ref) => ref.watch(apiProvider).get('catalog'),
+);
+final resourceProvider = FutureProvider.autoDispose.family<Json, String>((
+  ref,
+  path,
+) {
+  ref.watch(accountProvider);
+  return ref.watch(apiProvider).get(path);
+});
+final favoritesProvider = FutureProvider<Set<int>>((ref) async {
+  if (ref.watch(accountProvider).value == null) return {};
+  return Set<int>.from((await ref.watch(apiProvider).get('favorites'))['ids']);
+});
+
+class Preferences extends Notifier<Map<String, String>> {
+  @override
+  Map<String, String> build() {
+    final p = ref.read(apiProvider).prefs;
+    final device =
+        WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+    final lang =
+        p.getString('lang') ??
+        (const ['fa', 'ar'].contains(device) ? device : 'en');
+    return {
+      'lang': lang,
+      for (final k in ['theme', 'currency', 'city', 'code'])
+        if (p.getString(k) != null) k: p.getString(k)!,
+    };
+  }
+
+  void set(String k, String v) {
+    state = {...state, k: v};
+    ref.read(apiProvider).prefs.setString(k, v);
+  }
+}
+
+final preferencesProvider = NotifierProvider<Preferences, Map<String, String>>(
+  Preferences.new,
+);
+
+final _whole = NumberFormat('#,##0', 'en_US');
+final _fractional = NumberFormat('#,##0.00', 'en_US');
+
+extension RentalRef on WidgetRef {
+  RentalApi get api => read(apiProvider);
+  Json? get user => read(accountProvider).value;
+  String money(num cents) {
+    final currency = watch(preferencesProvider)['currency'] ?? 'USD';
+    final rates = watch(catalogProvider).value?['currencies'];
+    final unit = rates?[currency] == null ? 'USD' : currency;
+    final sum = (cents * (rates?[unit] ?? 1)).round() / 100;
+    final amount = (sum % 1 == 0 ? _whole : _fractional).format(sum.abs());
+    final signed = unit == 'USD' ? '\$$amount' : '$amount $unit';
+    return sum < 0 ? '−$signed' : signed;
+  }
+}

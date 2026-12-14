@@ -1,0 +1,543 @@
+import 'package:geolocator/geolocator.dart';
+
+import '../../core/ui.dart';
+import 'components.dart';
+import 'domain.dart';
+
+const cities = {
+  'Kabul': (34.5553, 69.2075),
+  'Herat': (34.3529, 62.2040),
+  'Mazar-i-Sharif': (36.709, 67.11),
+};
+Future<String> nearestCity() async {
+  var permission = await Geolocator.checkPermission();
+  if (permission == LocationPermission.denied) {
+    permission = await Geolocator.requestPermission();
+  }
+  if (![
+    LocationPermission.always,
+    LocationPermission.whileInUse,
+  ].contains(permission)) {
+    throw const FormatException('Enable location access or select a city.');
+  }
+  final pos = await Geolocator.getCurrentPosition(
+    locationSettings: const LocationSettings(
+      accuracy: LocationAccuracy.low,
+      timeLimit: Duration(seconds: 15),
+    ),
+  );
+  double distance((double, double) city) =>
+      Geolocator.distanceBetween(pos.latitude, pos.longitude, city.$1, city.$2);
+  return cities.entries
+      .reduce((a, b) => distance(a.value) < distance(b.value) ? a : b)
+      .key;
+}
+
+class Home extends ConsumerWidget {
+  const Home({super.key});
+  @override
+  Widget build(BuildContext c, WidgetRef ref) {
+    final city = ref.watch(preferencesProvider)['city'] ?? 'Kabul';
+    final user = ref.watch(accountProvider).value;
+    return SafeArea(
+      bottom: false,
+      child: Remote('catalog', (data) {
+        final fleet = records(data['vehicles']);
+        final brands = fleet.map((v) => v['brand'] as String).toSet();
+        final offers = records(data['promotions']);
+        final range = ref.watch(periodProvider);
+        final featured = availableFirst(
+          fleet.where((v) => v['featured'] == true),
+          range,
+          city: city,
+        );
+        final local = fleet
+            .where((v) => v['location'] == city && v.availableFor(range))
+            .toList();
+        void explore([Map<String, String> query = const {}]) => c.go(
+          Uri(
+            path: '/explore',
+            queryParameters: query.isEmpty ? {'all': '1'} : query,
+          ).toString(),
+        );
+        return Body(
+          [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user == null
+                            ? c.t('Welcome to Roadora')
+                            : "${c.t('Hello')}, ${user['name'].split(' ').first}",
+                        style: TextStyle(
+                          color: c.muted,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      InkWell(
+                        onTap: () => showModalBottomSheet(
+                          context: c,
+                          useRootNavigator: true,
+                          showDragHandle: true,
+                          builder: (ctx) => SafeArea(
+                            child: SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ListTile(
+                                    leading: const Icon(
+                                      Icons.my_location,
+                                      color: blue,
+                                    ),
+                                    title: Text(c.t('Use nearest pickup city')),
+                                    onTap: () => guard(ctx, () async {
+                                      final nearest = await nearestCity();
+                                      if (ctx.mounted) {
+                                        ref
+                                            .read(preferencesProvider.notifier)
+                                            .set('city', nearest);
+                                        Navigator.pop(ctx);
+                                      }
+                                    }),
+                                  ),
+                                  for (final place in {
+                                    ...cities.keys,
+                                    ...fleet.map(
+                                      (v) => v['location'] as String,
+                                    ),
+                                  })
+                                    ListTile(
+                                      leading: const Icon(
+                                        Icons.location_on_outlined,
+                                      ),
+                                      title: Text(c.t(place)),
+                                      trailing: place == city
+                                          ? const Icon(
+                                              Icons.check_circle,
+                                              color: blue,
+                                            )
+                                          : null,
+                                      onTap: () {
+                                        ref
+                                            .read(preferencesProvider.notifier)
+                                            .set('city', place);
+                                        Navigator.pop(ctx);
+                                      },
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 4, bottom: 6),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.location_on_rounded,
+                                size: 20,
+                                color: blue,
+                              ),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  c.t(city),
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(c).textTheme.titleMedium,
+                                ),
+                              ),
+                              const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton.outlined(
+                  style: IconButton.styleFrom(
+                    side: BorderSide(color: c.line),
+                    minimumSize: const Size.square(46),
+                  ),
+                  tooltip: c.t('Notifications'),
+                  onPressed: () async {
+                    if (await requireUser(c, ref) && c.mounted) {
+                      c.push('/alerts');
+                    }
+                  },
+                  icon: const Icon(Icons.notifications_none_rounded, size: 25),
+                ),
+              ],
+            ),
+            small,
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    onTap: () => explore({'search': '1'}),
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      height: 52,
+                      padding: const EdgeInsets.symmetric(horizontal: 15),
+                      decoration: BoxDecoration(
+                        color: c.panel,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.search_rounded, color: c.muted),
+                          side,
+                          Expanded(
+                            child: Text(
+                              c.t('Search by brand or model'),
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: c.muted),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                side,
+                IconButton.filled(
+                  style: IconButton.styleFrom(
+                    backgroundColor: blue,
+                    foregroundColor: Colors.white,
+                    fixedSize: const Size.square(52),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                  tooltip: c.t('Filters'),
+                  onPressed: () => explore({'filters': '1'}),
+                  icon: const Icon(Icons.tune_rounded),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            const Dates(),
+            if (offers.isNotEmpty) ...[gap, Offers(offers)],
+            if (brands.isNotEmpty) ...[
+              Heading(
+                'Popular brands',
+                more: () async {
+                  final choice = await showModalBottomSheet<String>(
+                    context: c,
+                    useRootNavigator: true,
+                    useSafeArea: true,
+                    showDragHandle: true,
+                    builder: (context) => SafeArea(
+                      child: ListView(
+                        shrinkWrap: true,
+                        children: [
+                          for (final name in brands.toList()..sort())
+                            ListTile(
+                              title: Text(name),
+                              leading: SizedBox(
+                                width: 48,
+                                child: BrandLogo(name),
+                              ),
+                              onTap: () => Navigator.pop(context, name),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                  if (choice != null && c.mounted) explore({'brand': choice});
+                },
+              ),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final brand in brands)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 14),
+                        child: InkWell(
+                          onTap: () => explore({'brand': brand}),
+                          child: Column(
+                            children: [
+                              BrandLogo(brand),
+                              small,
+                              Text(
+                                brand,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            if (featured.isNotEmpty) ...[
+              Heading('Featured cars', more: () => explore({'featured': '1'})),
+              LayoutBuilder(
+                builder: (ctx, b) => SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final v in featured)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 14),
+                          child: SizedBox(
+                            width: (b.maxWidth * .88).clamp(230, 380),
+                            child: CarCard(v),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+            if (records(data['categories']).isNotEmpty)
+              const Heading('Categories'),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final item in records(data['categories']))
+                  ActionChip(
+                    label: Text(c.t(item['name'])),
+                    onPressed: () =>
+                        explore({'category': item['id'].toString()}),
+                  ),
+              ],
+            ),
+            Heading(
+              'Recommended for you',
+              more: () => explore({'location': city, 'available': '1'}),
+            ),
+            if (local.isEmpty) ...[
+              Text(
+                c.t('No cars in this city for your dates.'),
+                style: TextStyle(color: c.muted),
+              ),
+              TextButton(
+                onPressed: () => explore({'available': '1'}),
+                child: Text(c.t('Search all cities')),
+              ),
+            ] else
+              FleetGrid(local.take(6).toList()),
+          ],
+          refresh: () async {
+            final _ = await ref.refresh(catalogProvider.future);
+          },
+        );
+      }),
+    );
+  }
+}
+
+class BrandLogo extends StatelessWidget {
+  final String brand;
+  const BrandLogo(this.brand, {super.key});
+
+  @override
+  Widget build(BuildContext c) {
+    final name = brand.trim().toLowerCase();
+    final isBenz = name == 'bnz' || name == 'mercedes-benz';
+    return Container(
+      width: 64,
+      height: 54,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(17),
+        color: c.dark ? const Color(0xffe6e9ef) : c.panel,
+      ),
+      child: Image.asset(
+        'assets/brands/${isBenz ? 'mercedes-benz' : name}.png',
+        // At 5x the star fills the badge and the wordmark sits below it.
+        scale: isBenz ? 5 : null,
+        fit: isBenz ? BoxFit.none : null,
+        alignment: isBenz ? Alignment.topCenter : Alignment.center,
+        errorBuilder: (c, e, s) =>
+            const Icon(Icons.directions_car, color: Colors.black),
+      ),
+    );
+  }
+}
+
+class Offers extends ConsumerStatefulWidget {
+  final List<Json> offers;
+  const Offers(this.offers, {super.key});
+  @override
+  ConsumerState<Offers> createState() => _OffersState();
+}
+
+class _OffersState extends ConsumerState<Offers> {
+  final pager = PageController(keepPage: false);
+  int page = 0;
+  @override
+  void didUpdateWidget(Offers oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (page >= widget.offers.length) {
+      page = 0;
+      if (pager.hasClients) pager.jumpToPage(0);
+    }
+  }
+
+  @override
+  void dispose() {
+    pager.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) => Column(
+    children: [
+      SizedBox(
+        height:
+            (MediaQuery.sizeOf(c).width * .32).clamp(162.0, 265.0) +
+            (MediaQuery.textScalerOf(c).scale(48) - 48).clamp(0, 100) * 1.7,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(21),
+          child: PageView.builder(
+            controller: pager,
+            itemCount: widget.offers.length,
+            onPageChanged: (i) => setState(() => page = i),
+            itemBuilder: (context, index) {
+              final offer = widget.offers[index];
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  const ColoredBox(color: Color(0xff131722)),
+                  Picture(
+                    index.isEven
+                        ? '/fleet/1492144534655-ae79c964c9d7.jpg'
+                        : '/fleet/1503376780353-7e6692767b70.jpg',
+                  ),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: AlignmentDirectional.centerStart,
+                        end: AlignmentDirectional.centerEnd,
+                        colors: [
+                          Color(0xf50b142c),
+                          Color(0x9a0a132c),
+                          Color(0x120a132c),
+                        ],
+                        stops: [0, .45, 1],
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          c.t(offer['title']).toUpperCase(),
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xffd0dfff),
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2,
+                            fontSize: 10,
+                          ),
+                        ),
+                        FittedBox(
+                          child: Text(
+                            "${offer['percent']}% ${c.t('off')}",
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 34,
+                              letterSpacing: -.4,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 38),
+                            padding: const EdgeInsets.symmetric(horizontal: 15),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () {
+                            ref
+                                .read(preferencesProvider.notifier)
+                                .set('code', offer['code']);
+                            toast(c, 'Discount added at checkout');
+                            c.go('/explore?available=1');
+                          },
+                          child: Text(
+                            "${c.t('Use')} ${offer['code']}",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+      if (widget.offers.length > 1) ...[
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var i = 0; i < widget.offers.length; i++)
+                InkWell(
+                  onTap: () => pager.animateToPage(
+                    i,
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOut,
+                  ),
+                  child: Semantics(
+                    button: true,
+                    selected: i == page,
+                    label: '${i + 1} / ${widget.offers.length}',
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 7,
+                      ),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        width: page == i ? 18 : 6,
+                        height: 6,
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(4),
+                          color: page == i
+                              ? Theme.of(c).colorScheme.primary
+                              : c.line,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ],
+  );
+}

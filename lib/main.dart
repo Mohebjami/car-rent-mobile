@@ -1,0 +1,228 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'core/navigation.dart';
+import 'core/ui.dart';
+import 'features/account/auth.dart';
+import 'features/account/profile.dart';
+import 'features/booking/checkout.dart';
+import 'features/booking/trips.dart';
+import 'features/booking/ledger.dart';
+import 'features/fleet/details.dart';
+import 'features/fleet/explore.dart';
+import 'features/fleet/home.dart';
+import 'features/owner/dashboard.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final api = RentalApi(await SharedPreferences.getInstance());
+  await initFirebase();
+  runApp(
+    ProviderScope(
+      retry: (_, _) => null,
+      overrides: [apiProvider.overrideWithValue(api)],
+      child: const Roadora(),
+    ),
+  );
+}
+
+int _id(GoRouterState s) => int.tryParse(s.pathParameters['id'] ?? '') ?? 0;
+final router = GoRouter(
+  routes: [
+    ShellRoute(
+      builder: (c, s, w) => Navigation(s.uri.path, w),
+      routes: [
+        for (final item in <String, Widget Function(GoRouterState)>{
+          '/': (_) => const Home(),
+          '/explore': (s) =>
+              Explore(s.uri.queryParameters, key: ValueKey(s.uri.toString())),
+          '/bookings': (_) => const Trips(),
+          '/favorites': (_) => const Favorites(),
+          '/profile': (_) => const Profile(),
+        }.entries)
+          GoRoute(
+            path: item.key,
+            pageBuilder: (c, s) => CustomTransitionPage(
+              key: s.pageKey,
+              child: item.value(s),
+              transitionDuration: const Duration(milliseconds: 180),
+              transitionsBuilder: (c, a, b, w) =>
+                  FadeTransition(opacity: a, child: w),
+            ),
+          ),
+      ],
+    ),
+    GoRoute(path: '/vehicle/:id', builder: (c, s) => Details(_id(s))),
+    GoRoute(path: '/reserve/:id', builder: (c, s) => Checkout(_id(s))),
+    GoRoute(
+      path: '/booking/:id',
+      builder: (c, s) =>
+          TripDetails(_id(s), s.uri.queryParameters.containsKey('new')),
+    ),
+    GoRoute(
+      path: '/messages/:id',
+      builder: (c, s) => Inbox('bookings/${_id(s)}/messages'),
+    ),
+    GoRoute(path: '/listing', builder: (c, s) => Listing(s.extra as Json?)),
+    for (final item in const <String, Widget>{
+      '/login': Login(),
+      '/payments': Ledger(),
+      '/owner-payments': Ledger(owner: true),
+      '/edit': EditAccount(false),
+      '/business': EditAccount(true),
+      '/owner': Dashboard(),
+      '/support': Inbox('tickets'),
+      '/alerts': Inbox('alerts'),
+    }.entries)
+      GoRoute(path: item.key, builder: (c, s) => item.value),
+  ],
+);
+ThemeData rentalTheme(bool dark, String lang) {
+  final background = dark ? const Color(0xff0e1119) : Colors.white;
+  final color = dark ? const Color(0xff86abff) : blue;
+  final ink = dark ? Colors.white : const Color(0xff10131b);
+  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(15));
+  final base = ThemeData(
+    useMaterial3: true,
+    brightness: dark ? Brightness.dark : Brightness.light,
+    fontFamily: lang == 'en' ? 'Manrope' : 'Vazirmatn',
+    fontFamilyFallback: const ['Vazirmatn', 'Manrope'],
+    colorScheme: ColorScheme.fromSeed(
+      seedColor: blue,
+      brightness: dark ? Brightness.dark : Brightness.light,
+    ).copyWith(primary: color, surface: background),
+  );
+  TextStyle title(double size) => TextStyle(
+    color: ink,
+    fontWeight: FontWeight.w800,
+    letterSpacing: lang == 'en' ? -.5 : 0,
+    fontSize: size,
+  );
+  return base.copyWith(
+    scaffoldBackgroundColor: background,
+    textTheme: base.textTheme.copyWith(
+      titleMedium: title(17),
+      titleLarge: title(21),
+      headlineSmall: title(24),
+      headlineMedium: title(30),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: blue,
+        foregroundColor: Colors.white,
+        minimumSize: const Size(50, 52),
+        shape: shape,
+        textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(40, 48),
+        shape: shape,
+      ),
+    ),
+    appBarTheme: AppBarTheme(
+      centerTitle: false,
+      backgroundColor: background,
+      foregroundColor: ink,
+      surfaceTintColor: Colors.transparent,
+      titleTextStyle: title(21),
+      elevation: 0,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: dark ? const Color(0xff191d27) : const Color(0xfff4f6fa),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(15),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(15),
+        borderSide: BorderSide(color: color, width: 1.5),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      side: BorderSide.none,
+      shape: const StadiumBorder(),
+      backgroundColor: dark ? const Color(0xff191d27) : const Color(0xfff4f6fa),
+      selectedColor: blue,
+      labelStyle: TextStyle(color: ink, fontWeight: FontWeight.w700),
+      secondaryLabelStyle: const TextStyle(
+        color: Colors.white,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
+}
+
+class Roadora extends ConsumerStatefulWidget {
+  const Roadora({super.key});
+  @override
+  ConsumerState<Roadora> createState() => _RoadoraState();
+}
+
+class _RoadoraState extends ConsumerState<Roadora> {
+  StreamSubscription? messages, tokens, opened;
+  @override
+  void initState() {
+    super.initState();
+    if (!firebaseReady) return;
+    messages = FirebaseMessaging.onMessage.listen((event) {
+      ref.invalidate(resourceProvider('alerts'));
+      ref.invalidate(resourceProvider('bookings'));
+    });
+    opened = FirebaseMessaging.onMessageOpenedApp.listen(
+      (_) => router.push('/alerts'),
+    );
+    FirebaseMessaging.instance.getInitialMessage().then((msg) {
+      if (mounted && msg != null) router.push('/alerts');
+    });
+    tokens = FirebaseMessaging.instance.onTokenRefresh.listen((value) async {
+      if (mounted && ref.user != null && ref.api.device != null) {
+        try {
+          await ref.api.rememberDevice(value);
+        } catch (_) {
+          debugPrint('Could not refresh notification registration.');
+        }
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    opened?.cancel();
+    messages?.cancel();
+    tokens?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final prefs = ref.watch(preferencesProvider);
+    final lang = prefs['lang'] ?? 'en';
+    return MaterialApp.router(
+      debugShowCheckedModeBanner: false,
+      title: 'Roadora',
+      routerConfig: router,
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        dragDevices: {
+          ...const MaterialScrollBehavior().dragDevices,
+          PointerDeviceKind.mouse,
+        },
+      ),
+      theme: rentalTheme(false, lang),
+      darkTheme: rentalTheme(true, lang),
+      themeMode: ThemeMode.values.firstWhere(
+        (v) => v.name == prefs['theme'],
+        orElse: () => ThemeMode.system,
+      ),
+      locale: Locale(lang),
+      supportedLocales: const [Locale('en'), Locale('fa'), Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    );
+  }
+}
