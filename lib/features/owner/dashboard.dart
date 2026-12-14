@@ -549,6 +549,35 @@ class _ListingState extends ConsumerState<Listing> {
             ),
           ],
           gap,
+          const Heading('Car documents'),
+          Text(c.t('Upload vehicle registration or ownership documents (JPG, PNG, or PDF). Required before admin review.')),
+          small,
+          for (var i = 0; i < docs.length; i++)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.description_outlined, color: blue),
+              title: Text(
+                docs[i].name,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: IconButton(
+                onPressed: () => setState(() => docs.removeAt(i)),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+          OutlinedButton.icon(
+            onPressed: docs.length >= 8
+                ? null
+                : () => guard(c, () async {
+                    final file = await pickDocument();
+                    if (file != null && mounted) {
+                      setState(() => docs.add(file));
+                    }
+                  }),
+            icon: const Icon(Icons.upload_file),
+            label: Text(c.t(docs.isEmpty ? 'Select documents' : 'Add document')),
+          ),
+          gap,
           Text(c.t('New or edited cars require approval before publishing.')),
           gap,
           Primary('Save', save),

@@ -349,24 +349,93 @@ class BrandLogo extends StatelessWidget {
   final String brand;
   const BrandLogo(this.brand, {super.key});
 
+  // Keep the catalog value intact for display and filtering.
+  String get _logoName {
+    final name = brand
+        .trim()
+        .toLowerCase()
+        .replaceAll('š', 's')
+        .replaceAll('ë', 'e')
+        .replaceAll('&', ' and ')
+        .replaceAll('.', '')
+        .replaceAll(RegExp('[^a-z0-9]+'), '-');
+    return switch (name) {
+      'luxes' || 'lexes' => 'lexus',
+      'bnz' ||
+      'benz' ||
+      'mercedes' ||
+      'mercedesbenz' ||
+      'mb' => 'mercedes-benz',
+      'amg' || 'mercedesamg' => 'mercedes-amg',
+      'vw' || 'volks-wagen' => 'volkswagen',
+      'chevy' => 'chevrolet',
+      'gm' => 'general-motors',
+      'landrover' || 'range-rover' || 'rangerover' => 'land-rover',
+      'rollsroyce' => 'rolls-royce',
+      'astonmartin' => 'aston-martin',
+      'alfaromeo' => 'alfa-romeo',
+      'gwm' || 'great-wall-motors' => 'great-wall',
+      'baic' => 'baic-motor',
+      'gac' => 'gac-group',
+      'saic' => 'saic-motor',
+      'kia-motors' => 'kia',
+      'mitsubishi-motors' => 'mitsubishi',
+      _ => name,
+    };
+  }
+
+  // Frame the emblem when there is extra whitespace or a separate wordmark.
+  // Each crop is centered horizontally in a 256 px tall PNG (width, height, top).
+  static const _emblems = <String, (double, double, double)>{
+    'acura': (154, 120, 40),
+    'buick': (220, 190, 3),
+    'cadillac': (280, 120, 44),
+    'chery': (390, 150, 16),
+    'chevrolet': (455, 156, 19),
+    'geely': (350, 140, 20),
+    'honda': (244, 190, 0),
+    'hyundai': (314, 174, 3),
+    'infiniti': (162, 120, 36),
+    'jaguar': (360, 128, 42),
+    'land-rover': (320, 176, 40),
+    'lexus': (154, 120, 37),
+    'mazda': (236, 198, 0),
+    'mercedes-benz': (180, 180, 0),
+    'mitsubishi': (205, 176, 0),
+    'porsche': (190, 174, 12),
+    'renault': (160, 186, 0),
+    'subaru': (310, 174, 5),
+    'suzuki': (160, 138, 15),
+    'tesla': (190, 190, 0),
+  };
+
   @override
   Widget build(BuildContext c) {
-    final name = brand.trim().toLowerCase();
-    final isBenz = name == 'bnz' || name == 'mercedes-benz';
+    final name = _logoName;
+    const slot = Size(44, 34);
+    var size = slot;
+    var alignment = Alignment.center;
+    double? scale;
+    if (_emblems[name] case (final width, final height, final top)) {
+      size = applyBoxFit(BoxFit.contain, Size(width, height), slot).destination;
+      scale = width / size.width;
+      alignment = Alignment(0, 2 * top / (256 - height) - 1);
+    }
     return Container(
       width: 64,
       height: 54,
-      padding: const EdgeInsets.all(10),
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(17),
         color: c.dark ? const Color(0xffe6e9ef) : c.panel,
       ),
       child: Image.asset(
-        'assets/brands/${isBenz ? 'mercedes-benz' : name}.png',
-        // At 5x the star fills the badge and the wordmark sits below it.
-        scale: isBenz ? 5 : null,
-        fit: isBenz ? BoxFit.none : null,
-        alignment: isBenz ? Alignment.topCenter : Alignment.center,
+        'assets/brands/$name.png',
+        width: size.width,
+        height: size.height,
+        scale: scale,
+        fit: scale == null ? BoxFit.contain : BoxFit.none,
+        alignment: alignment,
         errorBuilder: (c, e, s) =>
             const Icon(Icons.directions_car, color: Colors.black),
       ),

@@ -85,6 +85,61 @@ class Profile extends ConsumerWidget {
               ),
             ),
             small,
+            if (user['role'] == 'owner') ...[
+              Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      c.t('Verification documents'),
+                      style: Theme.of(c).textTheme.titleMedium,
+                    ),
+                    small,
+                    Text(
+                      c.t(
+                        user['identity_uploaded'] == true
+                            ? 'ID / Passport uploaded'
+                            : 'Upload your ID card or passport scan before listing a car.',
+                      ),
+                    ),
+                    Text(
+                      user['phone'] != null
+                          ? "${c.t('Phone number')}: ${user['phone']}"
+                          : c.t('Add a phone number before listing a car.'),
+                    ),
+                    small,
+                    if (user['phone'] == null)
+                      OutlinedButton.icon(
+                        onPressed: () => c.push('/edit'),
+                        icon: const Icon(Icons.phone_outlined),
+                        label: Text(c.t('Add phone number')),
+                      )
+                    else
+                      OutlinedButton.icon(
+                        onPressed: () => guard(c, () async {
+                          final file = await pickDocument();
+                          if (file == null) return;
+                          await ref
+                              .read(accountProvider.notifier)
+                              .updateProfile(
+                                'identity',
+                                FormData.fromMap({
+                                  'phone': user['phone'].toString(),
+                                  'identity': await photoFile(file),
+                                }),
+                              );
+                          if (c.mounted) toast(c, 'Identity document uploaded');
+                        }),
+                        icon: const Icon(Icons.upload_file),
+                        label: Text(c.t(user['identity_uploaded'] == true
+                            ? 'Replace ID / Passport'
+                            : 'Upload ID / Passport')),
+                      ),
+                  ],
+                ),
+              ),
+              small,
+            ],
             if (user['role'] != 'admin')
               option(
                 user['role'] == 'owner' ? 'Owner dashboard' : 'List your cars',
@@ -170,18 +225,24 @@ class EditAccount extends ConsumerStatefulWidget {
 
 class _EditAccountState extends ConsumerState<EditAccount> {
   final form = GlobalKey<FormState>();
-  final name = TextEditingController(), registration = TextEditingController();
+  final name = TextEditingController(),
+      registration = TextEditingController(),
+      phone = TextEditingController();
   XFile? identity;
   @override
   void initState() {
     super.initState();
-    if (!widget.business) name.text = ref.user?['name'] ?? '';
+    if (!widget.business) {
+      name.text = ref.user?['name'] ?? '';
+      phone.text = ref.user?['phone'] ?? '';
+    }
   }
 
   @override
   void dispose() {
     name.dispose();
     registration.dispose();
+    phone.dispose();
     super.dispose();
   }
 
@@ -197,6 +258,15 @@ class _EditAccountState extends ConsumerState<EditAccount> {
         key: form,
         child: Body([
           Field(widget.business ? 'Business name' : 'Full name', name),
+          Field(
+            'Phone with country code',
+            phone,
+            type: TextInputType.phone,
+            requiredField: true,
+            check: (s) => RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(s.trim())
+                ? null
+                : 'Invalid phone number',
+          ),
           if (widget.business) ...[
             Field('Registration number', registration),
             const Heading('Identity document'),
@@ -232,9 +302,13 @@ class _EditAccountState extends ConsumerState<EditAccount> {
                       ? FormData.fromMap({
                           'business': name.text.trim(),
                           'registration': registration.text.trim(),
+                          'phone': phone.text.trim(),
                           'identity': await photoFile(identity!),
                         })
-                      : {'name': name.text.trim()},
+                      : {
+                          'name': name.text.trim(),
+                          'phone': phone.text.trim(),
+                        },
                 );
             if (c.mounted) {
               if (widget.business) {

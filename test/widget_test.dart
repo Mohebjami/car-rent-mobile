@@ -159,36 +159,55 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('BNZ uses the Mercedes-Benz logo in both brand lists', (
-    tester,
-  ) async {
-    await show(
+  for (final (brand, model, logo) in [
+    ('BNZ', 'C300', 'mercedes-benz'),
+    ('Lexus', 'RX', 'lexus'),
+    ('Luxes', 'ES', 'lexus'),
+    ('Land Rover', 'Defender', 'land-rover'),
+    ('Škoda', 'Octavia', 'skoda'),
+    ('VW', 'Polo', 'volkswagen'),
+  ]) {
+    testWidgets('$brand uses the bundled $logo logo in both brand lists', (
       tester,
-      ProviderScope(
-        overrides: [
-          catalogProvider.overrideWith(
-            (ref) async => {
-              'vehicles': [
-                {...car, 'brand': 'BNZ', 'model': 'C300'},
-              ],
-            },
-          ),
-        ],
-        child: const Home(),
-      ),
-    );
-    final logo = find.image(
-      const ExactAssetImage('assets/brands/mercedes-benz.png', scale: 5),
-    );
-    expect(find.text('BNZ'), findsOneWidget);
-    expect(logo, findsOneWidget);
-    await tester.tap(find.text('See all').first);
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: find.byType(ListTile), matching: logo),
-      findsOneWidget,
-    );
-  });
+    ) async {
+      await show(
+        tester,
+        ProviderScope(
+          overrides: [
+            catalogProvider.overrideWith(
+              (ref) async => {
+                'vehicles': [
+                  {...car, 'brand': brand, 'model': model},
+                ],
+              },
+            ),
+          ],
+          child: const Home(),
+        ),
+      );
+      expect(find.text(brand), findsOneWidget);
+      final badge = find.descendant(
+        of: find.byType(BrandLogo),
+        matching: find.byType(Image),
+      );
+      final provider =
+          tester.widget<Image>(badge).image as AssetBundleImageProvider;
+      await tester.runAsync(() async {
+        final key = await provider.obtainKey(ImageConfiguration.empty);
+        expect(key.name, 'assets/brands/$logo.png');
+        expect((await key.bundle.load(key.name)).lengthInBytes, isPositive);
+      });
+      await tester.tap(find.text('See all').first);
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(ListTile),
+          matching: find.image(provider),
+        ),
+        findsOneWidget,
+      );
+    });
+  }
 
   testWidgets('A long owner form validates fields above the viewport', (
     tester,
