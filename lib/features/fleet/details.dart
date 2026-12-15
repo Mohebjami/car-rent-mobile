@@ -1,6 +1,7 @@
 import '../../core/ui.dart';
 import 'components.dart';
 import 'domain.dart';
+import 'pickup.dart';
 
 class Details extends ConsumerStatefulWidget {
   final int id;
@@ -12,9 +13,11 @@ class Details extends ConsumerStatefulWidget {
 class _DetailsState extends ConsumerState<Details> {
   int image = 0;
   final gallery = PageController();
+  final pickup = TextEditingController();
   @override
   void dispose() {
     gallery.dispose();
+    pickup.dispose();
     super.dispose();
   }
 
@@ -63,7 +66,7 @@ class _DetailsState extends ConsumerState<Details> {
             if (ref.user?['id'] == car['owner_id']) {
               await c.push('/listing', extra: car);
             } else {
-              await c.push('/reserve/${widget.id}');
+              await c.push('/reserve/${widget.id}', extra: pickup.text);
             }
           }
         }
@@ -221,16 +224,90 @@ class _DetailsState extends ConsumerState<Details> {
                 "${date(c, dates[0], year: true)} – ${date(c, dates[1], year: true)}",
               ),
             const Heading('Pickup options'),
-            Text(c.t(car['delivery'] ? 'Pickup or delivery' : 'Pickup only')),
-            TextButton.icon(
-              onPressed: () => guard(
-                c,
-                () => openUrl(
-                  'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(car['location'])}',
-                ),
+            Panel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 21,
+                        backgroundColor: Theme.of(
+                          c,
+                        ).colorScheme.primary.withValues(alpha: .10),
+                        child: Icon(
+                          car['delivery']
+                              ? Icons.local_shipping_outlined
+                              : Icons.directions_car_outlined,
+                          color: Theme.of(c).colorScheme.primary,
+                          size: 20,
+                        ),
+                      ),
+                      side,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              c.t(
+                                car['delivery']
+                                    ? 'Pickup or delivery'
+                                    : 'Pickup only',
+                              ),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              c.t(
+                                car['delivery']
+                                    ? 'Collect it yourself or have it delivered.'
+                                    : 'Collect the car from the listed location.',
+                              ),
+                              style: TextStyle(fontSize: 12, color: c.muted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (!owned) ...[
+                    const Divider(height: 1),
+                    const SizedBox(height: 10),
+                    PickupLocationField(
+                      pickup,
+                      car['location'],
+                      requiredField: false,
+                    ),
+                  ],
+                  Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (!owned)
+                        OutlinedButton.icon(
+                          onPressed: () =>
+                              choosePickup(c, pickup, car['location']),
+                          icon: const Icon(Icons.map_outlined),
+                          label: Text(c.t('Choose on map')),
+                        ),
+                      TextButton.icon(
+                        onPressed: () => guard(c, () {
+                          final query = pickup.text.trim();
+                          return openUrl(
+                            'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(query.isEmpty ? car['location'] : query)}',
+                          );
+                        }),
+                        icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                        label: Text(c.t('Open Google Maps')),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              icon: const Icon(Icons.map_outlined),
-              label: Text(c.t('Open Google Maps')),
             ),
             const Heading('Rental conditions'),
             Text(
@@ -238,22 +315,25 @@ class _DetailsState extends ConsumerState<Details> {
                 'Bring your ID and a valid license for self-drive. Cancel before pickup for a full refund. The deposit is returned after completion.',
               ),
             ),
-            const Heading('Reviews'),
             Remote(
               "vehicles/${widget.id}/reviews",
-              (reviews) => records(reviews['data']).isEmpty
-                  ? const Empty('No reviews yet')
-                  : Column(
-                      children: [
-                        for (final review in records(reviews['data']))
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(review['name']),
-                            subtitle: Text(review['body']),
-                            trailing: Rating(review),
-                          ),
-                      ],
-                    ),
+              (reviews) {
+                final items = records(reviews['data']);
+                if (items.isEmpty) return const SizedBox.shrink();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Heading('Reviews'),
+                    for (final review in items)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(review['name']),
+                        subtitle: Text(review['body']),
+                        trailing: Rating(review),
+                      ),
+                  ],
+                );
+              },
             ),
           ]),
           bottomNavigationBar: SafeArea(

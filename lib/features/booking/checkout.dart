@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/ui.dart';
 import '../fleet/components.dart';
 import '../fleet/domain.dart';
+import '../fleet/pickup.dart';
 
 const extraLabels = {
   'driver': 'Driver',
@@ -13,10 +14,20 @@ const extraLabels = {
   'delivery': 'Delivery',
 };
 Future<MultipartFile> photoFile(XFile file) async {
-  if (await file.length() > 5 * 1024 * 1024) {
+  final name = file.name.contains('.') ? file.name : '${file.name}.jpg';
+  final path = file.path;
+  if (path.isNotEmpty) {
+    final length = await file.length();
+    if (length == 0) throw const FormatException('File unreadable');
+    if (length > 5 * 1024 * 1024) throw const FormatException('File too large');
+    return MultipartFile.fromFile(path, filename: name);
+  }
+  final bytes = await file.readAsBytes();
+  if (bytes.isEmpty) throw const FormatException('File unreadable');
+  if (bytes.length > 5 * 1024 * 1024) {
     throw const FormatException('File too large');
   }
-  return MultipartFile.fromBytes(await file.readAsBytes(), filename: file.name);
+  return MultipartFile.fromBytes(bytes, filename: name);
 }
 
 Future<XFile?> pickDocument() async {
@@ -27,13 +38,18 @@ Future<XFile?> pickDocument() async {
   );
   final file = result?.files.single;
   if (file == null) return null;
-  if ((file.size) > 5 * 1024 * 1024) {
+  if (file.size > 5 * 1024 * 1024) {
     throw const FormatException('File too large');
   }
-  return XFile.fromData(
-    file.bytes ?? await XFile(file.path!).readAsBytes(),
-    name: file.name,
-  );
+  final name = file.name.isEmpty ? 'document' : file.name;
+  if (file.bytes != null) {
+    return XFile.fromData(file.bytes!, name: name);
+  }
+  final path = file.path;
+  if (path == null || path.isEmpty) {
+    throw const FormatException('File unreadable');
+  }
+  return XFile(path, name: name);
 }
 
 class Breakdown extends ConsumerWidget {
@@ -81,7 +97,8 @@ class Breakdown extends ConsumerWidget {
 
 class Checkout extends ConsumerStatefulWidget {
   final int id;
-  const Checkout(this.id, {super.key});
+  final String? initialPickup;
+  const Checkout(this.id, {super.key, this.initialPickup});
   @override
   ConsumerState<Checkout> createState() => _CheckoutState();
 }
@@ -104,7 +121,9 @@ class _CheckoutState extends ConsumerState<Checkout> {
     final car = records(ref.read(catalogProvider).value?['vehicles'])
         .where((v) => v['id'] == widget.id)
         .firstOrNull;
-    pickup.text = dropoff.text = car?['location'] ?? '';
+    dropoff.text = car?['location'] ?? '';
+    final initialPickup = widget.initialPickup?.trim() ?? '';
+    pickup.text = initialPickup.isEmpty ? dropoff.text : initialPickup;
     final code = ref.read(preferencesProvider)['code'];
     if (code != null &&
         records(ref.read(catalogProvider).value?['promotions'])
@@ -161,15 +180,26 @@ class _CheckoutState extends ConsumerState<Checkout> {
     if (promo.text.trim() != applied) {
       throw const FormatException('Apply or clear your code.');
     }
-    final data = FormData.fromMap({
+    final data = FormData();
+    final body = {
       ...payload(),
-      'total': price['total'],
+      'total': price['total'].toString(),
       'pickup': pickup.text.trim(),
       'dropoff': dropoff.text.trim(),
       'method': method,
-    }, ListFormat.multiCompatible);
-    for (final e in files.entries.toList()) {
-      data.files.add(MapEntry(e.key, await photoFile(e.value)));
+    };
+    for (final entry in body.entries) {
+      final value = entry.value;
+      if (value is List) {
+        for (final item in value) {
+          data.fields.add(MapEntry('${entry.key}[]', item.toString()));
+        }
+      } else if (value != null) {
+        data.fields.add(MapEntry(entry.key, value.toString()));
+      }
+    }
+    for (final entry in files.entries) {
+      data.files.add(MapEntry(entry.key, await photoFile(entry.value)));
     }
     if (!mounted) return;
     late final Json booking;
@@ -213,7 +243,7 @@ class _CheckoutState extends ConsumerState<Checkout> {
               gap,
               const Dates(),
               gap,
-              Field('Pickup location', pickup),
+              PickupLocationField(pickup, car['location']),
               Field('Drop-off location', dropoff),
               if (rates.isNotEmpty)
                 ExpansionTile(

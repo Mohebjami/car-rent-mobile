@@ -205,9 +205,9 @@ const translations = <String, List<String>>{
   "Edit profile": ["ویرایش پروفایل", "تعديل الملف"],
   "Electric": ["برقی", "كهربائية"],
   "Email": ["ایمیل", "البريد الإلكتروني"],
-  "Enable location access or select a city.": [
-    "دسترسی به موقعیت را فعال کنید یا شهر را انتخاب کنید.",
-    "فعّل الوصول للموقع أو اختر مدينة.",
+  "Enable location access to use your current location.": [
+    "برای استفاده از موقعیت فعلی، دسترسی به موقعیت را فعال کنید.",
+    "فعّل الوصول إلى الموقع لاستخدام موقعك الحالي.",
   ],
   "Enable notifications in device settings.": [
     "اعلان‌ها را در تنظیمات دستگاه فعال کنید.",
@@ -284,6 +284,28 @@ const translations = <String, List<String>>{
   "Pickup only": ["فقط تحویل حضوری", "استلام فقط"],
   "Pickup options": ["روش تحویل", "خيارات الاستلام"],
   "Pickup or delivery": ["تحویل حضوری یا رساندن", "استلام أو توصيل"],
+  "Collect it yourself or have it delivered.": [
+    "خودتان تحویل بگیرید یا تحویل آن را درخواست کنید.",
+    "استلمها بنفسك أو اطلب التوصيل.",
+  ],
+  "Collect the car from the listed location.": [
+    "موتر را از محل ذکرشده تحویل بگیرید.",
+    "استلم السيارة من الموقع المذكور.",
+  ],
+  "Choose on map": ["انتخاب روی نقشه", "اختر على الخريطة"],
+  "Clear pickup location": ["پاک کردن محل تحویل", "مسح موقع الاستلام"],
+  "Tap the map to place a pin.": [
+    "برای تعیین محل تحویل روی نقشه بزنید.",
+    "اضغط على الخريطة لتحديد موقع الاستلام.",
+  ],
+  "Use my location": ["موقعیت فعلی من", "استخدم موقعي"],
+  "Use this location": ["انتخاب این موقعیت", "استخدم هذا الموقع"],
+  "Zoom in": ["بزرگ‌نمایی", "تكبير"],
+  "Zoom out": ["کوچک‌نمایی", "تصغير"],
+  "Map unavailable. You can type the pickup location instead.": [
+    "نقشه در دسترس نیست. می‌توانید محل تحویل را تایپ کنید.",
+    "الخريطة غير متاحة. يمكنك كتابة موقع الاستلام.",
+  ],
   "Please sign in again or check your password.": [
     "دوباره وارد شوید یا رمز را بررسی کنید.",
     "سجّل الدخول مجددًا أو تحقق من كلمة المرور.",

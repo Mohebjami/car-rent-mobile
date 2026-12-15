@@ -27,6 +27,8 @@ dependencies:
   printing: ^5.14.2
   cupertino_icons: ^1.0.8
   adaptive_platform_ui: ^1.1.0
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

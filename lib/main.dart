@@ -57,7 +57,10 @@ final router = GoRouter(
       ],
     ),
     GoRoute(path: '/vehicle/:id', builder: (c, s) => Details(_id(s))),
-    GoRoute(path: '/reserve/:id', builder: (c, s) => Checkout(_id(s))),
+    GoRoute(
+      path: '/reserve/:id',
+      builder: (c, s) => Checkout(_id(s), initialPickup: s.extra as String?),
+    ),
     GoRoute(
       path: '/booking/:id',
       builder: (c, s) =>

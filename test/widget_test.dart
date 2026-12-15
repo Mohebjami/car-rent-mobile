@@ -1,6 +1,10 @@
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:roadora/core/ui.dart';
 import 'package:roadora/features/fleet/domain.dart';
+import 'package:roadora/features/fleet/locations.dart';
+import 'package:roadora/features/fleet/pickup.dart';
 import 'package:roadora/main.dart';
 import 'package:roadora/features/account/auth.dart';
 import 'package:roadora/features/fleet/home.dart';
@@ -33,8 +37,41 @@ final car = <String, dynamic>{
   'delivery': true,
 };
 
+class TestTiles extends TileProvider {
+  @override
+  ImageProvider getImage(TileCoordinates coordinates, TileLayer options) =>
+      MemoryImage(TileProvider.transparentImage);
+}
+
+class TestLocation extends GeolocatorPlatform {
+  int checks = 0;
+
+  @override
+  Future<LocationPermission> checkPermission() async {
+    checks++;
+    return LocationPermission.whileInUse;
+  }
+
+  @override
+  Future<Position> getCurrentPosition({
+    LocationSettings? locationSettings,
+  }) async => Position(
+    latitude: 34.3529,
+    longitude: 62.204,
+    timestamp: DateTime.now(),
+    accuracy: 5,
+    altitude: 0,
+    altitudeAccuracy: 0,
+    heading: 0,
+    headingAccuracy: 0,
+    speed: 0,
+    speedAccuracy: 0,
+  );
+}
+
 class TestApi extends RentalApi {
   List<String> selected = [];
+  List<Json> reviews = [];
   TestApi(super.prefs) {
     token = 'test';
     device = 'test-device';
@@ -64,7 +101,7 @@ class TestApi extends RentalApi {
         'delivery': 2000,
       },
     },
-    _ => {'data': <Json>[]},
+    _ => {'data': path.endsWith('/reviews') ? reviews : <Json>[]},
   };
   @override
   Future<Json> post(String path, [Object? data]) async {
@@ -141,7 +178,10 @@ void main() {
     final api = TestApi(await SharedPreferences.getInstance());
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [apiProvider.overrideWithValue(api)],
+        overrides: [
+          apiProvider.overrideWithValue(api),
+          pickupTilesProvider.overrideWith((_) => TestTiles()),
+        ],
         child: MaterialApp(
           theme: rentalTheme(locale != 'en', locale),
           supportedLocales: const [Locale('en'), Locale('fa'), Locale('ar')],
@@ -330,6 +370,220 @@ void main() {
     expect(filterFleet([car], {'min': 14001}, dates), isEmpty);
     expect(filterFleet([car], {'fuel': 'Diesel'}, dates), isEmpty);
   });
+
+  test('Pickup coordinates only restore valid map points', () {
+    expect(pickupCoordinates('34.555300, 69.207500'), cities['Kabul']);
+    for (final address in [
+      'Gate 2, Kabul',
+      'NaN, 10',
+      '91, 0',
+      '0, 181',
+      '1,2,3',
+    ]) {
+      expect(pickupCoordinates(address), isNull);
+    }
+  });
+
+  testWidgets(
+    'Device location is opt-in and the pin can be moved before confirmation',
+    (tester) async {
+      final original = GeolocatorPlatform.instance;
+      final location = TestLocation();
+      GeolocatorPlatform.instance = location;
+      addTearDown(() => GeolocatorPlatform.instance = original);
+      final controller = TextEditingController(text: 'Airport');
+      addTearDown(controller.dispose);
+      await show(tester, PickupLocationField(controller, 'Kabul'));
+      await tester.tap(find.byTooltip('Choose on map'));
+      await tester.pumpAndSettle();
+      expect(location.checks, 0);
+      await tester.tap(find.byTooltip('Use my location'));
+      await tester.pumpAndSettle();
+      expect(location.checks, 1);
+      expect(find.text('34.352900, 62.204000'), findsOneWidget);
+      await tester.tapAt(
+        tester.getCenter(find.byType(FlutterMap)) + const Offset(60, 0),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(controller.text, 'Airport');
+      await tester.tap(find.text('Use this location'));
+      await tester.pumpAndSettle();
+      final point = pickupCoordinates(controller.text)!;
+      expect(point.latitude, closeTo(34.3529, 0.000001));
+      expect(point.longitude, greaterThan(62.204));
+    },
+  );
+
+  for (final locale in ['fa', 'ar']) {
+    testWidgets('Pickup pin stays in latitude-first order in $locale', (
+      tester,
+    ) async {
+      final controller = TextEditingController(text: '34.555300, 69.207500');
+      addTearDown(controller.dispose);
+      await show(
+        tester,
+        PickupLocationField(controller, 'Kabul'),
+        locale: locale,
+        scale: 1.4,
+      );
+      final input = find.byType(TextField);
+      TextDirection direction() => tester
+          .state<EditableTextState>(find.byType(EditableText))
+          .renderEditable
+          .textDirection;
+      expect(direction(), TextDirection.ltr);
+      await tester.tap(find.byIcon(Icons.map_outlined));
+      await tester.pumpAndSettle();
+      expect(find.byType(MarkerLayer), findsOneWidget);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      await tester.enterText(input, 'کابل');
+      await tester.pumpAndSettle();
+      expect(direction(), TextDirection.rtl);
+    });
+  }
+
+  testWidgets(
+    'Typed and pinned pickups carry through to checkout independently of drop-off',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      final api = TestApi(await SharedPreferences.getInstance());
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            apiProvider.overrideWithValue(api),
+            pickupTilesProvider.overrideWith((_) => TestTiles()),
+          ],
+          child: const Roadora(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      router.push('/vehicle/1');
+      await tester.pumpAndSettle();
+      final choose = find.text('Choose on map');
+      await tester.scrollUntilVisible(
+        choose,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      final field = find.byType(PickupLocationField);
+      String pickup() =>
+          tester.widget<PickupLocationField>(field).controller.text;
+      Future<void> book() async {
+        await tester.tap(find.text('Book now'));
+        await tester.pumpAndSettle();
+        expect(find.text('Reserve car'), findsOneWidget);
+        expect(
+          tester
+              .widget<TextField>(find.byType(TextField).at(1))
+              .controller!
+              .text,
+          'Kabul',
+        );
+      }
+
+      await tester.enterText(field, '  Airport, Gate 2  ');
+      await tester.tap(choose);
+      await tester.pumpAndSettle();
+      expect(find.text('Tap the map to place a pin.'), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      await tester.tap(find.byType(FlutterMap));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(find.byType(MarkerLayer), findsOneWidget);
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      expect(pickup(), '  Airport, Gate 2  ');
+      await book();
+      expect(pickup(), 'Airport, Gate 2');
+
+      router.pop();
+      await tester.pumpAndSettle();
+      await tester.tap(choose);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Zoom in'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(FlutterMap));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Use this location'));
+      await tester.pumpAndSettle();
+      const pin = '34.555300, 69.207500';
+      expect(pickup(), pin);
+      await book();
+      expect(pickup(), pin);
+      await tester.tap(find.byTooltip('Choose on map'));
+      await tester.pumpAndSettle();
+      expect(find.text(pin), findsOneWidget);
+      expect(
+        tester
+            .widget<MarkerLayer>(find.byType(MarkerLayer))
+            .markers
+            .single
+            .point,
+        cities['Kabul'],
+      );
+      await tester.tap(find.byType(CloseButton));
+      await tester.pumpAndSettle();
+      await tester.enterText(field, 'New address');
+      expect(pickup(), 'New address');
+
+      router.pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Clear pickup location'));
+      await tester.pumpAndSettle();
+      await book();
+      expect(pickup(), 'Kabul');
+      router.go('/');
+      await tester.pumpAndSettle();
+    },
+  );
+
+  for (final (label, reviews, visible) in [
+    ('no', <Json>[], false),
+    (
+      'one',
+      [
+        {'name': 'Sara', 'rating': 5, 'body': 'Smooth ride'},
+      ],
+      true,
+    ),
+  ]) {
+    testWidgets('Reviews section is hidden only when there are none ($label)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      final api = TestApi(await SharedPreferences.getInstance())
+        ..reviews = reviews;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiProvider.overrideWithValue(api)],
+          child: const Roadora(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      router.push('/vehicle/1');
+      await tester.pumpAndSettle();
+      expect(find.text('Reviews'), visible ? findsOneWidget : findsNothing);
+      expect(find.text('No reviews yet'), findsNothing);
+      router.go('/');
+      await tester.pumpAndSettle();
+    });
+  }
+
   testWidgets(
     'Phone catalog, filters, booking quote, profile and RTL switching',
     (tester) async {

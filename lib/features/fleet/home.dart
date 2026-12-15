@@ -1,37 +1,7 @@
-import 'package:geolocator/geolocator.dart';
-
 import '../../core/ui.dart';
 import 'components.dart';
 import 'domain.dart';
-
-const cities = {
-  'Kabul': (34.5553, 69.2075),
-  'Herat': (34.3529, 62.2040),
-  'Mazar-i-Sharif': (36.709, 67.11),
-};
-Future<String> nearestCity() async {
-  var permission = await Geolocator.checkPermission();
-  if (permission == LocationPermission.denied) {
-    permission = await Geolocator.requestPermission();
-  }
-  if (![
-    LocationPermission.always,
-    LocationPermission.whileInUse,
-  ].contains(permission)) {
-    throw const FormatException('Enable location access or select a city.');
-  }
-  final pos = await Geolocator.getCurrentPosition(
-    locationSettings: const LocationSettings(
-      accuracy: LocationAccuracy.low,
-      timeLimit: Duration(seconds: 15),
-    ),
-  );
-  double distance((double, double) city) =>
-      Geolocator.distanceBetween(pos.latitude, pos.longitude, city.$1, city.$2);
-  return cities.entries
-      .reduce((a, b) => distance(a.value) < distance(b.value) ? a : b)
-      .key;
-}
+import 'locations.dart';
 
 class Home extends ConsumerWidget {
   const Home({super.key});

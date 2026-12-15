@@ -237,7 +237,7 @@ class _LoginState extends ConsumerState<Login> {
                         : Icons.visibility_outlined,
                   ),
                 ),
-                check: (s) => mode == 'register' && s.length < 10
+                check: (s) => mode == 'register' && s.length < 8
                     ? 'Use at least 10 characters'
                     : null,
               ),
