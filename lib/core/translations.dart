@@ -8,6 +8,12 @@ const translations = <String, List<String>>{
     "الخدمات المصرفية الأفغانية عبر الإنترنت",
   ],
   "International Visa": ["ویزای بین‌المللی", "فيزا دولية"],
+  "hesabpay": ["حساب‌پی", "حساب باي"],
+  "Pay with HesabPay": ["پرداخت با حساب‌پی", "الدفع عبر حساب باي"],
+  "Pay in AFN through HesabPay after submitting your booking.": [
+    "پس از ثبت رزرو، مبلغ را به افغانی از طریق حساب‌پی بپردازید.",
+    "بعد إرسال الحجز، ادفع بالأفغاني عبر حساب باي.",
+  ],
   "Bank transfer": ["انتقال بانکی", "تحويل مصرفي"],
   "bank": ["انتقال بانکی", "تحويل مصرفي"],
   "Prices in AFN": ["قیمت‌ها به افغانی", "الأسعار بالأفغاني"],
@@ -139,11 +145,6 @@ const translations = <String, List<String>>{
   "Clear search": ["پاک کردن جستجو", "مسح البحث"],
   "Send": ["ارسال", "إرسال"],
   "Remove discount": ["حذف تخفیف", "إزالة الخصم"],
-  "Search all cities": ["جستجو در همه شهرها", "البحث في كل المدن"],
-  "No cars in this city for your dates.": [
-    "در این شهر و تاریخ موتر موجود نیست.",
-    "لا توجد سيارات في هذه المدينة في التواريخ المحددة.",
-  ],
   "This vehicle is pickup only.": [
     "این موتر فقط تحویل حضوری دارد.",
     "هذه السيارة متاحة للاستلام فقط.",
@@ -236,6 +237,11 @@ const translations = <String, List<String>>{
         "أحضر هويتك ورخصة سارية للقيادة بنفسك. يمكنك الإلغاء قبل الاستلام لاسترداد كامل المبلغ. يُرد التأمين النقدي بعد انتهاء الإيجار.",
       ],
   "Business name": ["نام شرکت", "اسم الشركة"],
+  "Business name (optional)": ["نام شرکت (اختیاری)", "اسم الشركة (اختياري)"],
+  "Leave blank to use your account name.": [
+    "برای استفاده از نام حساب خود، این بخش را خالی بگذارید.",
+    "اتركه فارغًا لاستخدام اسم حسابك.",
+  ],
   "Business registration": ["ثبت شرکت", "تسجيل النشاط التجاري"],
   "Cancel before pickup for a full refund. Card reservations require payment within 30 minutes.":
       [
@@ -331,6 +337,10 @@ const translations = <String, List<String>>{
   ],
   "Discount code": ["کد تخفیف", "رمز الخصم"],
   "Documents": ["اسناد", "المستندات"],
+  "Attach document": ["پیوست سند", "إرفاق مستند"],
+  "Download document": ["دانلود سند", "تنزيل المستند"],
+  "Remove attachment": ["حذف پیوست", "إزالة المرفق"],
+  "File unreadable": ["فایل قابل خواندن نیست", "تعذرت قراءة الملف"],
   "Download invoice": ["دانلود بل", "تنزيل الفاتورة"],
   "Driver": ["راننده", "سائق"],
   "Driving license": ["جواز رانندگی", "رخصة القيادة"],
@@ -339,6 +349,14 @@ const translations = <String, List<String>>{
   "Edit profile": ["ویرایش پروفایل", "تعديل الملف"],
   "Electric": ["برقی", "كهربائية"],
   "Email": ["ایمیل", "البريد الإلكتروني"],
+  "Enable gallery access in device settings.": [
+    "دسترسی به گالری را در تنظیمات دستگاه فعال کنید.",
+    "فعّل الوصول إلى المعرض في إعدادات الجهاز.",
+  ],
+  "Enable location services in device settings.": [
+    "خدمات موقعیت را در تنظیمات دستگاه فعال کنید.",
+    "فعّل خدمات الموقع في إعدادات الجهاز.",
+  ],
   "Enable location access to use your current location.": [
     "برای استفاده از موقعیت فعلی، دسترسی به موقعیت را فعال کنید.",
     "فعّل الوصول إلى الموقع لاستخدام موقعك الحالي.",
@@ -353,6 +371,8 @@ const translations = <String, List<String>>{
   "Extension requested": ["درخواست تمدید", "طُلب التمديد"],
   "Extra days · cash": ["روزهای اضافی · نقد", "أيام إضافية · نقدًا"],
   "Favorites": ["علاقه‌مندی‌ها", "المفضلة"],
+  "Saved": ["ذخیره‌ها", "المفضلة"],
+  "Account": ["حساب", "حسابي"],
   "Featured cars": ["موترهای ویژه", "سيارات مميزة"],
   "Features, separated by commas": [
     "امکانات، جدا با کامای انگلیسی",
@@ -409,7 +429,6 @@ const translations = <String, List<String>>{
   "Pending requests": ["درخواست‌های در انتظار", "الطلبات المعلقة"],
   "Petrol": ["پترول", "بنزين"],
   "Phone verification": ["تأیید شماره تلفن", "التحقق من الهاتف"],
-  "Phone with country code": ["تلفن با کد کشور", "الهاتف مع رمز الدولة"],
   "Pickup": ["تحویل", "الاستلام"],
   "Pickup location": ["محل تحویل", "موقع الاستلام"],
   "Pickup only": ["فقط تحویل حضوری", "استلام فقط"],
@@ -437,6 +456,7 @@ const translations = <String, List<String>>{
     "نقشه در دسترس نیست. می‌توانید محل تحویل را تایپ کنید.",
     "الخريطة غير متاحة. يمكنك كتابة موقع الاستلام.",
   ],
+  "Phone number": ["شماره تلفن", "رقم الهاتف"],
   "Please sign in again or check your password.": [
     "دوباره وارد شوید یا رمز را بررسی کنید.",
     "سجّل الدخول مجددًا أو تحقق من كلمة المرور.",
@@ -451,7 +471,6 @@ const translations = <String, List<String>>{
   "Recommended for you": ["پیشنهاد برای شما", "نوصي لك"],
   "Refresh": ["تازه‌سازی", "تحديث"],
   "Refundable deposit": ["تضمین قابل بازگشت", "تأمين مسترد"],
-  "Registration number": ["شماره ثبت", "رقم التسجيل"],
   "Remove vehicle?": ["موتر حذف شود؟", "حذف السيارة؟"],
   "Rental conditions": ["شرایط کرایه", "شروط الإيجار"],
   "Rental history": ["سوابق کرایه", "سجل التأجير"],

@@ -28,17 +28,24 @@ Future<MultipartFile> photoFile(XFile file) async {
   return MultipartFile.fromBytes(bytes, filename: name);
 }
 
-Future<XFile?> pickDocument() async {
+Future<PlatformFile?> pickDocumentFile({bool withData = true}) async {
   final result = await FilePicker.platform.pickFiles(
     type: FileType.custom,
     allowedExtensions: const ['jpg', 'jpeg', 'png', 'pdf'],
-    withData: true,
+    withData: withData,
   );
   final file = result?.files.single;
   if (file == null) return null;
   if (file.size > 5 * 1024 * 1024) {
     throw const FormatException('File too large');
   }
+  return file;
+}
+
+Future<XFile?> pickDocument() async {
+  await ensureGalleryPermission();
+  final file = await pickDocumentFile();
+  if (file == null) return null;
   final name = file.name.isEmpty ? 'document' : file.name;
   if (file.bytes != null) {
     return XFile.fromData(file.bytes!, name: name);
@@ -407,8 +414,10 @@ class _CheckoutState extends ConsumerState<Checkout> {
                 {
                   0: 'Offline · Pay at office',
                   for (final m in methods)
-                    m['id']:
-                        m['type'] == 'card' && m['name'] == 'International Visa'
+                    m['id']: m['type'] == 'hesabpay'
+                        ? 'HesabPay · AFN'
+                        : m['type'] == 'card' &&
+                              m['name'] == 'International Visa'
                         ? 'International Visa'
                         : "${c.t(m['type'] == 'bank' ? 'Afghan online banking' : 'International Visa')} · ${m['name']}",
                 },
@@ -418,6 +427,12 @@ class _CheckoutState extends ConsumerState<Checkout> {
               if (method == 'cash' && office != null) OfficePayment(office),
               if (selected?['instructions'] != null)
                 SelectableText(selected!['instructions']),
+              if (method == 'hesabpay')
+                Text(
+                  c.t(
+                    'Pay in AFN through HesabPay after submitting your booking.',
+                  ),
+                ),
               if (method == 'bank')
                 Text(
                   c.t(

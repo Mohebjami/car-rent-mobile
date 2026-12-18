@@ -48,7 +48,7 @@ class Dashboard extends ConsumerWidget {
           return Body(
             [
               Text(
-                user?['business'] ?? '',
+                user?['business'] ?? user?['name'] ?? '',
                 style: Theme.of(c).textTheme.headlineSmall,
               ),
               small,
@@ -441,6 +441,7 @@ class _ListingState extends ConsumerState<Listing> {
             onPressed: photos.length >= 8
                 ? null
                 : () => guard(c, () async {
+                    await ensureGalleryPermission();
                     final picker = ImagePicker();
                     final remaining = 8 - photos.length;
                     final result = remaining == 1

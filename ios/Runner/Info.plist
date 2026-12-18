@@ -4,8 +4,8 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
-    <key>NSPhotoLibraryUsageDescription</key><string>Select rental documents and vehicle photos.</string>
-    <key>NSLocationWhenInUseUsageDescription</key><string>Find the closest pickup location.</string>
+    <key>NSPhotoLibraryUsageDescription</key><string>Select rental documents and vehicle photos from your gallery.</string>
+    <key>NSLocationWhenInUseUsageDescription</key><string>Find your location on the pickup map and choose the closest pickup city.</string>
     <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
     <key>UIBackgroundModes</key><array><string>remote-notification</string></array>
 	<key>CFBundleDevelopmentRegion</key>

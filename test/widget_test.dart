@@ -1,13 +1,16 @@
+import 'package:country_picker/country_picker.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:roadora/core/ui.dart';
-import 'package:roadora/features/fleet/components.dart' show Dates;
+import 'package:roadora/features/fleet/components.dart' show Dates, FleetGrid;
 import 'package:roadora/features/fleet/domain.dart';
 import 'package:roadora/features/fleet/locations.dart';
 import 'package:roadora/features/fleet/pickup.dart';
 import 'package:roadora/main.dart';
 import 'package:roadora/features/account/auth.dart';
+import 'package:roadora/features/account/phone_field.dart';
+import 'package:roadora/features/account/profile.dart';
 import 'package:roadora/features/fleet/home.dart';
 import 'package:roadora/features/owner/dashboard.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -47,6 +50,9 @@ class TestTiles extends TileProvider {
 
 class TestLocation extends GeolocatorPlatform {
   int checks = 0;
+
+  @override
+  Future<bool> isLocationServiceEnabled() async => true;
 
   @override
   Future<LocationPermission> checkPermission() async {
@@ -108,6 +114,7 @@ class TestApi extends RentalApi {
             'instructions': 'Account 123',
           },
           {'id': 3, 'type': 'card', 'name': 'Visa'},
+          {'id': 4, 'type': 'hesabpay', 'name': 'HesabPay'},
         ],
       },
       'currencies': {'AFN': 1, 'USD': 66.6667, 'EUR': 75},
@@ -211,7 +218,10 @@ void main() {
         child: MaterialApp(
           theme: rentalTheme(locale != 'en', locale),
           supportedLocales: const [Locale('en'), Locale('fa'), Locale('ar')],
-          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          localizationsDelegates: const [
+            ...GlobalMaterialLocalizations.delegates,
+            CountryLocalizations.delegate,
+          ],
           locale: Locale(locale),
           builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context)
@@ -224,6 +234,96 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Business registration only requires a phone and ID', (
+    tester,
+  ) async {
+    await show(tester, const EditAccount(true));
+    expect(find.text('Business name (optional)'), findsOneWidget);
+    expect(find.text('Registration number'), findsNothing);
+    expect(find.text('ID card or passport'), findsOneWidget);
+    expect(find.text('🇦🇫'), findsOneWidget);
+    expect(find.text('+93'), findsOneWidget);
+    final form = tester.state<FormState>(find.byType(Form));
+    expect(form.validate(), isFalse);
+    await tester.enterText(find.byType(TextFormField).last, '070 123 4567');
+    expect(form.validate(), isTrue);
+    expect(
+      tester.widget<PhoneField>(find.byType(PhoneField)).phone.text,
+      '+93701234567',
+    );
+  });
+
+  testWidgets('Phone picker searches by country and accepts local numbers', (
+    tester,
+  ) async {
+    final phone = TextEditingController();
+    addTearDown(phone.dispose);
+    await show(tester, Form(child: PhoneField(phone)));
+    await tester.tap(find.text('+93'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'United King');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('United Kingdom'));
+    await tester.pumpAndSettle();
+    expect(find.text('🇬🇧'), findsOneWidget);
+    expect(find.text('+44'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), '020 7946 0018');
+    expect(phone.text, '+442079460018');
+    await tester.enterText(find.byType(TextFormField), '+1 202 555 0123');
+    await tester.pump();
+    expect(phone.text, '+12025550123');
+    expect(find.text('+1'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), '123');
+    expect(phone.text, isEmpty);
+    expect(tester.state<FormState>(find.byType(Form)).validate(), isFalse);
+  });
+
+  testWidgets('Phone field restores saved numbers and supports Dari digits', (
+    tester,
+  ) async {
+    final phone = TextEditingController(text: '+93701234567');
+    addTearDown(phone.dispose);
+    await show(tester, PhoneField(phone), locale: 'fa');
+    expect(find.text('701234567'), findsOneWidget);
+    expect(find.text('+93'), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField), '۰۷۹۱۲۳۴۵۶۷');
+    expect(phone.text, '+93791234567');
+  });
+
+  testWidgets('Empty local recommendations match Explore, available first', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = TestApi(await SharedPreferences.getInstance());
+    final fleet = [
+      {...car, 'featured': false, 'location': 'Herat', 'available': false},
+      {...car, 'id': 2, 'featured': false, 'location': 'Kabul'},
+    ];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          apiProvider.overrideWithValue(api),
+          catalogProvider.overrideWith((_) async => {'vehicles': fleet}),
+        ],
+        child: const NojoomRent(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    List<dynamic> ids() => tester
+        .widget<FleetGrid>(find.byType(FleetGrid))
+        .list
+        .map((v) => v['id'])
+        .toList();
+    expect(ids(), [2, 1]);
+    expect(find.text('Search all cities'), findsNothing);
+    await tester.tap(find.text('See all').last);
+    await tester.pumpAndSettle();
+    expect(find.text('2 cars'), findsOneWidget);
+    expect(ids(), [2, 1]);
+    router.go('/');
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('Home categories follow availability for the selected dates', (
     tester,
@@ -275,6 +375,7 @@ void main() {
     expect(find.byType(Dates), findsNothing);
     expect(find.text('Categories'), findsNothing);
     expect(find.byType(ActionChip), findsNothing);
+    expect(tester.widget<FleetGrid>(find.byType(FleetGrid)).list, hasLength(3));
 
     period.select(
       DateTimeRange(
@@ -285,6 +386,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Categories'), findsOneWidget);
     expect(find.byType(ActionChip), findsOneWidget);
+    expect(tester.widget<FleetGrid>(find.byType(FleetGrid)).list, [sedan]);
     await tester.tap(find.text('Sedan'));
     await tester.pumpAndSettle();
     expect(find.byType(Dates), findsOneWidget);
@@ -713,6 +815,13 @@ void main() {
       await tap(find.byType(Pick<int>));
       await tap(find.textContaining('My bank').last);
       expect(find.text('Account 123'), findsOneWidget);
+      await tap(find.byType(Pick<int>));
+      await tap(find.text('HesabPay · AFN').last);
+      expect(
+        find.textContaining('Pay in AFN through HesabPay'),
+        findsOneWidget,
+      );
+      expect(find.text('Account 123'), findsNothing);
       await tap(find.byType(Pick<int>));
       await tap(find.textContaining('International Visa').last);
       expect(find.text('USD 13.80'), findsOneWidget);

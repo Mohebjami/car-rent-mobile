@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:image_picker/image_picker.dart';
@@ -9,6 +10,8 @@ import '../../core/ui.dart';
 import '../booking/checkout.dart';
 import '../booking/payment.dart';
 import 'auth.dart';
+import 'chat_document.dart';
+import 'phone_field.dart';
 
 class Profile extends ConsumerWidget {
   const Profile({super.key});
@@ -55,33 +58,63 @@ class Profile extends ConsumerWidget {
           else ...[
             Panel(
               onTap: () => c.push('/edit'),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  CircleAvatar(
-                    radius: 26,
-                    backgroundColor: blue,
-                    foregroundColor: Colors.white,
-                    child: Text(
-                      user['name'].toString().characters.first.toUpperCase(),
-                    ),
-                  ),
-                  side,
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          user['name'],
-                          style: Theme.of(c).textTheme.titleMedium,
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Theme.of(c).colorScheme.primary
+                              .withValues(alpha: .1),
+                          borderRadius: BorderRadius.circular(14),
                         ),
-                        Text(
-                          user['phone'] ?? user['email'],
-                          overflow: TextOverflow.ellipsis,
+                        child: Icon(
+                          Icons.person_outline_rounded,
+                          color: Theme.of(c).colorScheme.primary,
                         ),
-                      ],
-                    ),
+                      ),
+                      const Spacer(),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.panel,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          c.t(user['role'] == 'owner' ? 'Owner' : 'Customer'),
+                          style: TextStyle(
+                            color: c.muted,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      side,
+                      const Icon(Icons.edit_outlined, size: 20),
+                    ],
                   ),
-                  const Icon(Icons.edit_outlined, size: 20),
+                  gap,
+                  Text(
+                    user['name']?.toString() ?? '',
+                    style: Theme.of(c).textTheme.titleLarge,
+                  ),
+                  small,
+                  if (user['email'] != null)
+                    Text(
+                      user['email'].toString(),
+                      style: TextStyle(color: c.muted),
+                    ),
+                  if (user['phone'] != null)
+                    Text(
+                      user['phone'].toString(),
+                      style: TextStyle(color: c.muted),
+                    ),
                 ],
               ),
             ),
@@ -260,112 +293,110 @@ class Profile extends ConsumerWidget {
   }
 }
 
-class EditAccount extends ConsumerStatefulWidget {
+class EditAccount extends StatelessWidget {
   final bool business;
   const EditAccount(this.business, {super.key});
+
   @override
-  ConsumerState<EditAccount> createState() => _EditAccountState();
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(
+        context.t(business ? 'Business registration' : 'Edit profile'),
+      ),
+    ),
+    body: SignInGate(child: _AccountForm(business)),
+  );
 }
 
-class _EditAccountState extends ConsumerState<EditAccount> {
+class _AccountForm extends ConsumerStatefulWidget {
+  final bool business;
+  const _AccountForm(this.business);
+  @override
+  ConsumerState<_AccountForm> createState() => _AccountFormState();
+}
+
+class _AccountFormState extends ConsumerState<_AccountForm> {
   final form = GlobalKey<FormState>();
-  final name = TextEditingController(),
-      registration = TextEditingController(),
-      phone = TextEditingController();
+  final name = TextEditingController(), phone = TextEditingController();
   XFile? identity;
   @override
   void initState() {
     super.initState();
-    if (!widget.business) {
-      name.text = ref.user?['name'] ?? '';
-      phone.text = ref.user?['phone'] ?? '';
-    }
+    final user = ref.user;
+    name.text = user?[widget.business ? 'business' : 'name'] ?? '';
+    phone.text = user?['phone'] ?? '';
   }
 
   @override
   void dispose() {
     name.dispose();
-    registration.dispose();
     phone.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext c) => Scaffold(
-    appBar: AppBar(
-      title: Text(
-        c.t(widget.business ? 'Business registration' : 'Edit profile'),
+  Widget build(BuildContext c) => Form(
+    key: form,
+    child: Body([
+      Field(
+        widget.business ? 'Business name (optional)' : 'Full name',
+        name,
+        requiredField: !widget.business,
+        helper: widget.business
+            ? 'Leave blank to use your account name.'
+            : null,
       ),
-    ),
-    body: SignInGate(
-      child: Form(
-        key: form,
-        child: Body([
-          Field(widget.business ? 'Business name' : 'Full name', name),
-          Field(
-            'Phone with country code',
-            phone,
-            type: TextInputType.phone,
-            requiredField: true,
-            check: (s) => RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(s.trim())
-                ? null
-                : 'Invalid phone number',
+      PhoneField(phone),
+      if (widget.business) ...[
+        const Heading('Identity document'),
+        Text(c.t('Upload your ID card or passport scan (JPG, PNG, or PDF).')),
+        small,
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(
+            identity == null ? Icons.upload_file : Icons.check_circle,
+            color: blue,
           ),
-          if (widget.business) ...[
-            Field('Registration number', registration),
-            const Heading('Identity document'),
-            Text(
-              c.t('Upload your ID card or passport scan (JPG, PNG, or PDF).'),
-            ),
-            small,
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                identity == null ? Icons.upload_file : Icons.check_circle,
-                color: blue,
-              ),
-              title: Text(c.t(identity?.name ?? 'ID card or passport')),
-              trailing: identity == null
-                  ? null
-                  : IconButton(
-                      onPressed: () => setState(() => identity = null),
-                      icon: const Icon(Icons.close),
-                    ),
-              onTap: () => guard(c, () async {
-                final file = await pickDocument();
-                if (file != null && mounted) setState(() => identity = file);
-              }),
-            ),
-          ],
-          Primary('Save', () async {
-            if (!validateFields(form)) return;
-            if (widget.business && identity == null) {
-              throw const FormatException('Select file');
-            }
-            await ref
-                .read(accountProvider.notifier)
-                .updateProfile(
-                  widget.business ? 'business' : 'profile',
-                  widget.business
-                      ? FormData.fromMap({
-                          'business': name.text.trim(),
-                          'registration': registration.text.trim(),
-                          'phone': phone.text.trim(),
-                          'identity': await photoFile(identity!),
-                        })
-                      : {'name': name.text.trim(), 'phone': phone.text.trim()},
-                );
-            if (c.mounted) {
-              if (widget.business) {
-                c.pushReplacement('/owner');
-              } else {
-                c.pop();
-              }
-            }
+          title: Text(c.t(identity?.name ?? 'ID card or passport')),
+          trailing: identity == null
+              ? null
+              : IconButton(
+                  onPressed: () => setState(() => identity = null),
+                  icon: const Icon(Icons.close),
+                ),
+          onTap: () => guard(c, () async {
+            final file = await pickDocument();
+            if (file != null && mounted) setState(() => identity = file);
           }),
-        ], keepFields: true),
-      ),
-    ),
+        ),
+      ],
+      Primary('Save', () async {
+        if (!validateFields(form)) return;
+        if (widget.business && identity == null) {
+          throw const FormatException('Select file');
+        }
+        await ref
+            .read(accountProvider.notifier)
+            .updateProfile(
+              widget.business ? 'business' : 'profile',
+              widget.business
+                  ? FormData.fromMap({
+                      if (name.text.trim().isNotEmpty)
+                        'business': name.text.trim(),
+                      'phone': phone.text,
+                      'identity': await photoFile(identity!),
+                    })
+                  : {'name': name.text.trim(), 'phone': phone.text},
+            );
+        if (c.mounted) {
+          if (widget.business) {
+            c.pushReplacement('/owner');
+          } else {
+            c.pop();
+          }
+        }
+      }),
+    ], keepFields: true),
   );
 }
 
@@ -380,6 +411,45 @@ class _InboxState extends ConsumerState<Inbox> {
   final input = TextEditingController();
   Timer? timer;
   bool sending = false;
+  bool picking = false;
+  PlatformFile? attachment;
+
+  Future<void> attach() async {
+    setState(() => picking = true);
+    try {
+      final file = await pickChatDocument();
+      if (mounted && file != null) setState(() => attachment = file);
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
+
+  Future<void> send() async {
+    final draft = input.text;
+    final file = attachment;
+    if (draft.trim().isEmpty && file == null) return;
+    setState(() => sending = true);
+    try {
+      final payload = file == null
+          ? {'body': draft.trim()}
+          : FormData.fromMap({
+              if (draft.trim().isNotEmpty) 'body': draft.trim(),
+              'attachment': await chatUpload(file),
+            });
+      if (!mounted) return;
+      await ref.api.post(widget.path, payload);
+      if (!mounted) return;
+      if (input.text == draft) input.clear();
+      attachment = null;
+      ref.invalidate(resourceProvider(widget.path));
+      if (widget.path.startsWith('inquiries/')) {
+        ref.invalidate(resourceProvider('inquiries'));
+      }
+    } finally {
+      if (mounted) setState(() => sending = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -469,7 +539,18 @@ class _InboxState extends ConsumerState<Inbox> {
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(row['body']),
+                                      if (messages &&
+                                          row['attachment_name'] != null) ...[
+                                        ChatDocument(
+                                          key: ValueKey(row['id']),
+                                          name: row['attachment_name'],
+                                          size: row['attachment_size'],
+                                          path:
+                                              "${widget.path}/${row['id']}/attachment",
+                                        ),
+                                        if (row['body'] != '') small,
+                                      ],
+                                      if (row['body'] != '') Text(row['body']),
                                       small,
                                       Text(
                                         date(c, row['created_at']),
@@ -499,50 +580,58 @@ class _InboxState extends ConsumerState<Inbox> {
             SafeArea(
               top: false,
               minimum: const EdgeInsets.all(14),
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: input,
-                      maxLines: 3,
-                      minLines: 1,
-                      decoration: InputDecoration(
-                        hintText: c.t(
-                          messages ? 'Message' : 'Describe your issue',
+                  if (attachment case final file?) ...[
+                    ChatDocument(
+                      name: file.name,
+                      size: file.size,
+                      remove: sending
+                          ? null
+                          : () => setState(() => attachment = null),
+                    ),
+                    small,
+                  ],
+                  Row(
+                    children: [
+                      if (messages)
+                        IconButton(
+                          tooltip: c.t('Attach document'),
+                          color: blue,
+                          onPressed: sending || picking
+                              ? null
+                              : () => guard(c, attach),
+                          icon: const Icon(Icons.attach_file_rounded),
+                        ),
+                      Expanded(
+                        child: TextField(
+                          controller: input,
+                          maxLines: 3,
+                          minLines: 1,
+                          decoration: InputDecoration(
+                            hintText: c.t(
+                              messages ? 'Message' : 'Describe your issue',
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  side,
-                  IconButton.filled(
-                    tooltip: c.t('Send'),
-                    onPressed: sending
-                        ? null
-                        : () => guard(c, () async {
-                            final draft = input.text;
-                            if (draft.trim().isEmpty) return;
-                            setState(() => sending = true);
-                            try {
-                              await ref.api.post(widget.path, {
-                                'body': draft.trim(),
-                              });
-                              if (mounted) {
-                                if (input.text == draft) input.clear();
-                                ref.invalidate(provider);
-                                if (inquiry) {
-                                  ref.invalidate(resourceProvider('inquiries'));
-                                }
-                              }
-                            } finally {
-                              if (mounted) setState(() => sending = false);
-                            }
-                          }),
-                    icon: sending
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.send_rounded),
+                      side,
+                      IconButton.filled(
+                        tooltip: c.t('Send'),
+                        onPressed: sending || picking
+                            ? null
+                            : () => guard(c, send),
+                        icon: sending
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.send_rounded),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -608,7 +697,10 @@ class Inquiries extends ConsumerWidget {
                     ),
                     small,
                     Text(
-                      row['body'],
+                      row['body'] == ''
+                          ? row['attachment_name'] ?? ''
+                          : row['body'],
+
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: c.muted),

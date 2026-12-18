@@ -1,8 +1,10 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' show DateFormat;
+import 'package:permission_handler/permission_handler.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'api.dart';
@@ -97,6 +99,22 @@ Future<void> guard(BuildContext context, Future<void> Function() run) async {
   } catch (e) {
     if (context.mounted) toast(context, errorText(context, e));
   }
+}
+
+Future<void> ensureGalleryPermission() async {
+  if (kIsWeb) return;
+  final photos = await Permission.photos.status;
+  if (photos.isGranted || photos.isLimited) return;
+  final storage = await Permission.storage.status;
+  if (storage.isGranted) return;
+  final requested = await Permission.photos.request();
+  if (requested.isGranted || requested.isLimited) return;
+  final fallback = await Permission.storage.request();
+  if (fallback.isGranted) return;
+  if (requested.isPermanentlyDenied || fallback.isPermanentlyDenied) {
+    await openAppSettings();
+  }
+  throw const FormatException('Enable gallery access in device settings.');
 }
 
 Future<bool> requireUser(BuildContext context, WidgetRef ref) async {
@@ -391,6 +409,8 @@ class Field extends StatelessWidget {
   final int lines;
   final int? limit;
   final Widget? suffix;
+  final Widget? prefix;
+  final String? helper;
   final bool visible;
   final String? Function(String)? check;
   const Field(
@@ -403,6 +423,8 @@ class Field extends StatelessWidget {
     this.lines = 1,
     this.limit,
     this.suffix,
+    this.prefix,
+    this.helper,
     this.visible = false,
     this.check,
   });
@@ -426,11 +448,18 @@ class Field extends StatelessWidget {
       decoration: InputDecoration(
         labelText: context.t(label),
         suffixIcon: suffix,
+        prefixIcon: prefix,
+        helperText: helper == null ? null : context.t(helper!),
+        helperMaxLines: 2,
+        prefixIconConstraints: prefix == null
+            ? null
+            : const BoxConstraints(minWidth: 0, minHeight: 0),
         errorMaxLines: 3,
       ),
       validator: (v) {
         final input = v?.trim() ?? '';
         if (input.isEmpty && requiredField) return context.t('Required');
+        if (input.isEmpty) return null;
         final error = check?.call(input);
         return error == null ? null : context.t(error);
       },

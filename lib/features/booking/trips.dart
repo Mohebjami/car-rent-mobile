@@ -195,6 +195,7 @@ class _TripDetailsState extends ConsumerState<TripDetails>
         final v = b['vehicle'] as Json;
         final state = b['status'];
         final cash = b['method'] == 'cash';
+        final hesabPay = b['method'] == 'hesabpay';
         final paid = b['payment'] == 'paid';
         final end = DateTime.parse(b['end']).toLocal();
         final start = DateTime.parse(b['start']).toLocal();
@@ -311,12 +312,19 @@ class _TripDetailsState extends ConsumerState<TripDetails>
                   ? 'Not collected'
                   : b['deposit_status'],
             ),
-            if (b['method'] == 'card' &&
+            if ((hesabPay || b['method'] == 'card') &&
                 !owner &&
-                !paid &&
+                b['payment'] == 'unpaid' &&
                 state == 'pending') ...[
-              Primary('Pay by card', () async {
-                final response = await ref.api.post('$path/checkout');
+              if (hesabPay)
+                RowInfo(
+                  'HesabPay',
+                  "${(b['quote']['total'] / 100).toStringAsFixed(2)} AFN",
+                ),
+              Primary(hesabPay ? 'Pay with HesabPay' : 'Pay by card', () async {
+                final response = await ref.api.post(
+                  hesabPay ? '$path/hesabpay' : '$path/checkout',
+                );
                 await openUrl(response['url']);
               }, icon: Icons.lock_outline),
               gap,

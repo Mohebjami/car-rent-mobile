@@ -1,14 +1,21 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 const cities = {'Herat': LatLng(34.3529, 62.2040)};
 
-Future<LatLng> currentLocation({
-  LocationAccuracy accuracy = LocationAccuracy.high,
-}) async {
+Future<void> ensureLocationPermission() async {
+  if (kIsWeb) return;
+  if (!await Geolocator.isLocationServiceEnabled()) {
+    await Geolocator.openLocationSettings();
+    throw const FormatException('Enable location services in device settings.');
+  }
   var permission = await Geolocator.checkPermission();
   if (permission == LocationPermission.denied) {
     permission = await Geolocator.requestPermission();
+  }
+  if (permission == LocationPermission.deniedForever) {
+    await Geolocator.openAppSettings();
   }
   if (![
     LocationPermission.always,
@@ -18,6 +25,12 @@ Future<LatLng> currentLocation({
       'Enable location access to use your current location.',
     );
   }
+}
+
+Future<LatLng> currentLocation({
+  LocationAccuracy accuracy = LocationAccuracy.high,
+}) async {
+  await ensureLocationPermission();
   final pos = await Geolocator.getCurrentPosition(
     locationSettings: LocationSettings(
       accuracy: accuracy,

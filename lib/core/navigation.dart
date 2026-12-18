@@ -1,5 +1,6 @@
 import 'package:adaptive_platform_ui/adaptive_platform_ui.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons, CupertinoTabBar;
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'ui.dart';
 
@@ -52,11 +53,15 @@ class Navigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final glass = PlatformInfo.isIOS26OrHigher();
+    final android =
+        !kIsWeb && Theme.of(context).platform == TargetPlatform.android;
     return Scaffold(
       extendBody: glass,
       body: child,
       bottomNavigationBar: PlatformInfo.isIOS
           ? _iosBar(context, glass)
+          : android
+          ? _androidBar(context)
           : _materialBar(context),
     );
   }
@@ -106,6 +111,74 @@ class Navigation extends StatelessWidget {
             activeIcon: Icon(tab.cupertino.$2),
           ),
       ],
+    );
+  }
+
+  Widget _androidBar(BuildContext context) {
+    final theme = Theme.of(context);
+    final radius = BorderRadius.circular(24);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final width = MediaQuery.sizeOf(context).width;
+    String label(String title) => context.t(switch (title) {
+      'My Bookings' => 'Bookings',
+      'Favorites' when rtl => 'Saved',
+      'Profile' when rtl => 'Account',
+      _ => title,
+    });
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7),
+          decoration: BoxDecoration(
+            color: context.dark ? context.panel : theme.colorScheme.surface,
+            borderRadius: radius,
+            border: Border.all(color: context.line),
+            boxShadow: [
+              BoxShadow(
+                color: context.dark ? Colors.black38 : const Color(0x15152d68),
+                blurRadius: 22,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: (width / 310).clamp(1.0, 1.3),
+              child: NavigationBar(
+                selectedIndex: _tabs.indexWhere((tab) => tab.path == path),
+                onDestinationSelected: (i) => _select(context, _tabs[i].path),
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                height: 72,
+                animationDuration: const Duration(milliseconds: 250),
+                indicatorColor: blue,
+                indicatorShape: const StadiumBorder(),
+                labelTextStyle: WidgetStateProperty.resolveWith((states) {
+                  final selected = states.contains(WidgetState.selected);
+                  return theme.textTheme.labelMedium!.copyWith(
+                    color: selected ? theme.colorScheme.primary : context.muted,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    fontSize: 11,
+                    letterSpacing: 0,
+                  );
+                }),
+                destinations: [
+                  for (final tab in _tabs)
+                    NavigationDestination(
+                      label: label(tab.label),
+                      tooltip: context.t(tab.label),
+                      icon: Icon(tab.material.$1, color: context.muted),
+                      selectedIcon: Icon(tab.material.$2, color: Colors.white),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 

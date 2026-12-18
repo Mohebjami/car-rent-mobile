@@ -50,6 +50,14 @@ class RentalApi {
     );
   }
   Future<Json> get(String path) async => (await dio.get<Json>(path)).data!;
+  Future<Uint8List> download(String path) async {
+    final response = await dio.get<Uint8List>(
+      path,
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return response.data!;
+  }
+
   Future<Json> post(String path, [Object? data]) async =>
       (await dio.post<Json>(path, data: data)).data!;
   Future<void> delete(String path) async {

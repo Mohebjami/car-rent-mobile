@@ -31,6 +31,7 @@ dependencies:
   latlong2: ^0.10.1
   country_picker: ^2.0.28
   phone_numbers_parser: ^9.2.6
+  permission_handler: ^13.1.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

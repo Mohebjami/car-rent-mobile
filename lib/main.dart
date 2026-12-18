@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:country_picker/country_picker.dart';
 import 'package:flutter/gestures.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -235,7 +236,10 @@ class _NojoomRentState extends ConsumerState<NojoomRent> {
       ),
       locale: Locale(lang),
       supportedLocales: const [Locale('en'), Locale('fa'), Locale('ar')],
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      localizationsDelegates: const [
+        ...GlobalMaterialLocalizations.delegates,
+        CountryLocalizations.delegate,
+      ],
     );
   }
 }

@@ -11,16 +11,19 @@ const paths = ['/', '/explore', '/bookings', '/favorites', '/profile'];
 
 Future<GoRouter> showTabs(
   WidgetTester tester, {
-  required int iosVersion,
+  int? iosVersion,
   String language = 'en',
+  double width = 390,
+  double scale = 1,
+  double bottomInset = 0,
 }) async {
-  PlatformInfo.debugIsIOSOverride = true;
+  PlatformInfo.debugIsIOSOverride = iosVersion != null;
   PlatformInfo.debugIOSVersionOverride = iosVersion;
   addTearDown(() {
     PlatformInfo.debugIOSVersionOverride = null;
     PlatformInfo.debugIsIOSOverride = null;
   });
-  tester.view.physicalSize = const Size(390, 844);
+  tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -52,6 +55,13 @@ Future<GoRouter> showTabs(
       theme: rentalTheme(language != 'en', language),
       supportedLocales: const [Locale('en'), Locale('fa'), Locale('ar')],
       locale: Locale(language),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(scale),
+          padding: EdgeInsets.only(bottom: bottomInset),
+        ),
+        child: child!,
+      ),
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
     ),
   );
@@ -67,7 +77,70 @@ void main() {
     final font = FontLoader('CupertinoSystemText')
       ..addFont(rootBundle.load('assets/fonts/Vazirmatn.ttf'));
     await font.load();
+    for (final family in ['Manrope', 'Vazirmatn']) {
+      await (FontLoader(
+        family,
+      )..addFont(rootBundle.load('assets/fonts/$family.ttf'))).load();
+    }
   });
+
+  testWidgets(
+    'Android bar follows routes and keeps content above the gesture area',
+    (tester) async {
+      final router = await showTabs(tester, bottomInset: 24);
+      final bar = find.byType(NavigationBar);
+      NavigationBar current() => tester.widget<NavigationBar>(bar);
+      expect(find.byType(CupertinoTabBar), findsNothing);
+      expect(find.byType(IOS26NativeTabBar), findsNothing);
+      expect(tester.getBottomLeft(bar).dy, lessThanOrEqualTo(844 - 24));
+      const labels = ['Home', 'Explore', 'Bookings', 'Favorites', 'Profile'];
+      for (final i in [1, 2, 3, 4, 0]) {
+        await tester.tap(find.text(labels[i]));
+        await tester.pumpAndSettle();
+        expect(current().selectedIndex, i);
+        expect(find.text(paths[i]), findsOneWidget);
+      }
+      router.go('/explore?brand=BMW');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Explore'));
+      await tester.pumpAndSettle();
+      expect(find.text('/explore?brand=BMW'), findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, -1200));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getBottomLeft(find.text('End of list')).dy,
+        lessThan(tester.getTopLeft(bar).dy),
+      );
+    },
+  );
+
+  for (final language in ['en', 'fa', 'ar']) {
+    testWidgets('Android tabs fit a narrow screen in $language', (
+      tester,
+    ) async {
+      await showTabs(tester, language: language, width: 320, scale: 1.6);
+      final bar = find.byType(NavigationBar);
+      final tabs = find.byType(NavigationDestination);
+      expect(tabs, findsNWidgets(5));
+      final first = tester.getCenter(tabs.first).dx;
+      final last = tester.getCenter(tabs.last).dx;
+      expect(first < last, language == 'en');
+      final labels = find.descendant(of: bar, matching: find.byType(Text));
+      expect(labels, findsNWidgets(5));
+      final baseline = tester.getCenter(labels.first).dy;
+      for (var i = 1; i < 5; i++) {
+        expect(tester.getCenter(labels.at(i)).dy, closeTo(baseline, 1));
+      }
+      for (final tab in tabs.evaluate()) {
+        final size = tab.size!;
+        expect(size.width, greaterThanOrEqualTo(48));
+        expect(size.height, greaterThanOrEqualTo(48));
+      }
+      await tester.tap(tabs.last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<NavigationBar>(bar).selectedIndex, 4);
+    });
+  }
 
   testWidgets(
     'iOS 26 native tabs follow routes, deep links and screens above the shell',

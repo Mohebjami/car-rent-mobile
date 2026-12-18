@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../core/ui.dart';
+import 'phone_field.dart';
 
 bool get firebaseReady => !kIsWeb && Firebase.apps.isNotEmpty;
 Future<void> initFirebase() async {
@@ -188,14 +189,7 @@ class _LoginState extends ConsumerState<Login> {
           const SizedBox(height: 24),
           if (mode == 'phone') ...[
             if (verification == null)
-              Field(
-                'Phone with country code',
-                phone,
-                type: TextInputType.phone,
-                check: (s) => RegExp(r'^\+[1-9]\d{7,14}$').hasMatch(s)
-                    ? null
-                    : 'Invalid phone number',
-              )
+              PhoneField(phone)
             else
               Field(
                 'Verification code',

@@ -41,6 +41,9 @@ class Home extends ConsumerWidget {
             .where((category) => categoryIds.contains(category['id']))
             .toList();
         final local = available.where((v) => v['location'] == city).toList();
+        final recommendations = local.isEmpty
+            ? availableFirst(fleet, range)
+            : local;
         void explore([Map<String, String> query = const {}]) => c.go(
           Uri(
             path: '/explore',
@@ -319,19 +322,11 @@ class Home extends ConsumerWidget {
             ],
             Heading(
               'Recommended for you',
-              more: () => explore({'location': city, 'available': '1'}),
+              more: local.isEmpty
+                  ? () => explore()
+                  : () => explore({'location': city, 'available': '1'}),
             ),
-            if (local.isEmpty) ...[
-              Text(
-                c.t('No cars in this city for your dates.'),
-                style: TextStyle(color: c.muted),
-              ),
-              TextButton(
-                onPressed: () => explore({'available': '1'}),
-                child: Text(c.t('Search all cities')),
-              ),
-            ] else
-              FleetGrid(local.take(6).toList()),
+            FleetGrid(recommendations.take(6).toList()),
           ],
           refresh: () async {
             final _ = await ref.refresh(catalogProvider.future);
