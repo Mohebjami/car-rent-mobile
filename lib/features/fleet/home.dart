@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+
 import '../../core/ui.dart';
 import 'components.dart';
 import 'domain.dart';
@@ -7,23 +9,38 @@ class Home extends ConsumerWidget {
   const Home({super.key});
   @override
   Widget build(BuildContext c, WidgetRef ref) {
-    final city = ref.watch(preferencesProvider)['city'] ?? 'Kabul';
+    final city = ref.watch(preferencesProvider)['city'] ?? 'Herat';
     final user = ref.watch(accountProvider).value;
+    final range = ref.watch(periodProvider);
     return SafeArea(
       bottom: false,
       child: Remote('catalog', (data) {
         final fleet = records(data['vehicles']);
         final brands = fleet.map((v) => v['brand'] as String).toSet();
-        final offers = records(data['promotions']);
-        final range = ref.watch(periodProvider);
+        final promotions = records(data['promotions']);
+        final offers = [
+          for (final ad in records(data['ads']))
+            {
+              ...ad,
+              'promotion': promotions
+                  .where(
+                    (p) => p['code'] == ad['code']?.toString().toUpperCase(),
+                  )
+                  .firstOrNull,
+            },
+          ...promotions,
+        ];
         final featured = availableFirst(
           fleet.where((v) => v['featured'] == true),
           range,
           city: city,
         );
-        final local = fleet
-            .where((v) => v['location'] == city && v.availableFor(range))
+        final available = fleet.where((v) => v.availableFor(range)).toList();
+        final categoryIds = available.map((v) => v['category_id']).toSet();
+        final categories = records(data['categories'])
+            .where((category) => categoryIds.contains(category['id']))
             .toList();
+        final local = available.where((v) => v['location'] == city).toList();
         void explore([Map<String, String> query = const {}]) => c.go(
           Uri(
             path: '/explore',
@@ -34,20 +51,29 @@ class Home extends ConsumerWidget {
           [
             Row(
               children: [
+                ClipOval(
+                  child: Image.asset(
+                    appLogo,
+                    width: 46,
+                    height: 46,
+                    semanticLabel: appName,
+                  ),
+                ),
+                side,
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         user == null
-                            ? c.t('Welcome to Roadora')
+                            ? c.t('Welcome to $appName')
                             : "${c.t('Hello')}, ${user['name'].split(' ').first}",
                         style: TextStyle(
                           color: c.muted,
                           fontWeight: FontWeight.w600,
                           fontSize: 13,
                         ),
-                        maxLines: 1,
+                        maxLines: user == null ? 2 : 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       InkWell(
@@ -195,8 +221,6 @@ class Home extends ConsumerWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            const Dates(),
             if (offers.isNotEmpty) ...[gap, Offers(offers)],
             if (brands.isNotEmpty) ...[
               Heading(
@@ -277,19 +301,22 @@ class Home extends ConsumerWidget {
                 ),
               ),
             ],
-            if (records(data['categories']).isNotEmpty)
+            if (categories.isNotEmpty) ...[
               const Heading('Categories'),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final item in records(data['categories']))
-                  ActionChip(
-                    label: Text(c.t(item['name'])),
-                    onPressed: () =>
-                        explore({'category': item['id'].toString()}),
-                  ),
-              ],
-            ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  for (final category in categories)
+                    ActionChip(
+                      label: Text(c.t(category['name'])),
+                      onPressed: () => explore({
+                        'category': category['id'].toString(),
+                        'available': '1',
+                      }),
+                    ),
+                ],
+              ),
+            ],
             Heading(
               'Recommended for you',
               more: () => explore({'location': city, 'available': '1'}),
@@ -453,6 +480,7 @@ class _OffersState extends ConsumerState<Offers> {
             onPageChanged: (i) => setState(() => page = i),
             itemBuilder: (context, index) {
               final offer = widget.offers[index];
+              if (offer['image'] != null) return AdBanner(offer);
               return Stack(
                 fit: StackFit.expand,
                 children: [
@@ -579,4 +607,112 @@ class _OffersState extends ConsumerState<Offers> {
       ],
     ],
   );
+}
+
+class AdBanner extends ConsumerWidget {
+  final Json ad;
+  const AdBanner(this.ad, {super.key});
+
+  @override
+  Widget build(BuildContext c, WidgetRef ref) {
+    final String title = ad['title'] ?? '';
+    final String subtitle = ad['subtitle'] ?? '';
+    final String code = ad['code'] ?? '';
+    final String? link = ad['link'];
+    final promotion = ad['promotion'] as Json?;
+    final hasText = title.isNotEmpty || subtitle.isNotEmpty || code.isNotEmpty;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Picture(ad['image']),
+        if (hasText)
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: AlignmentDirectional.centerStart,
+                end: AlignmentDirectional.centerEnd,
+                colors: [Color(0xdf07132c), Color(0x6007132c)],
+              ),
+            ),
+          ),
+        if (link != null &&
+            ['http', 'https'].contains(Uri.tryParse(link)?.scheme))
+          Semantics(
+            button: true,
+            label: title.isEmpty ? c.t('Open ad') : title,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => guard(c, () => openUrl(link)),
+            ),
+          ),
+        if (hasText)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (title.isNotEmpty)
+                  Flexible(
+                    child: IgnorePointer(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 23,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (subtitle.isNotEmpty)
+                  Flexible(
+                    flex: 2,
+                    child: IgnorePointer(
+                      child: Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                if (code.isNotEmpty) ...[
+                  small,
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 38),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () async {
+                      if (promotion != null) {
+                        ref
+                            .read(preferencesProvider.notifier)
+                            .set('code', promotion['code']);
+                        toast(c, 'Discount added at checkout');
+                        c.go('/explore?available=1');
+                      } else {
+                        await Clipboard.setData(ClipboardData(text: code));
+                        if (c.mounted) toast(c, 'Code copied');
+                      }
+                    },
+                    child: Text(
+                      promotion == null ? code : "${c.t('Use')} $code",
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+    );
+  }
 }

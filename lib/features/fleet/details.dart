@@ -184,6 +184,48 @@ class _DetailsState extends ConsumerState<Details> {
                   Chip(label: Text(c.t(item))),
               ],
             ),
+            if ((car['problems'] as String?)?.trim().isNotEmpty == true) ...[
+              small,
+              Panel(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.info_outline_rounded,
+                      color: Color(0xffdb8b17),
+                    ),
+                    side,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            c.t('Known problems'),
+                            style: const TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                          small,
+                          Text(car['problems']),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (!owned) ...[
+              gap,
+              OutlinedButton.icon(
+                onPressed: () async {
+                  if (!await requireUser(c, ref) || !c.mounted) return;
+                  final id = ref.user?['id'];
+                  if (id != null && id != car['owner_id']) {
+                    c.push('/inquiries/${widget.id}/$id');
+                  }
+                },
+                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 20),
+                label: Text(c.t('Message owner')),
+              ),
+            ],
             const Heading('Rental rates'),
             Panel(
               child: Column(
@@ -232,9 +274,8 @@ class _DetailsState extends ConsumerState<Details> {
                     children: [
                       CircleAvatar(
                         radius: 21,
-                        backgroundColor: Theme.of(
-                          c,
-                        ).colorScheme.primary.withValues(alpha: .10),
+                        backgroundColor: Theme.of(c).colorScheme.primary
+                            .withValues(alpha: .10),
                         child: Icon(
                           car['delivery']
                               ? Icons.local_shipping_outlined
@@ -315,26 +356,31 @@ class _DetailsState extends ConsumerState<Details> {
                 'Bring your ID and a valid license for self-drive. Cancel before pickup for a full refund. The deposit is returned after completion.',
               ),
             ),
-            Remote(
-              "vehicles/${widget.id}/reviews",
-              (reviews) {
-                final items = records(reviews['data']);
-                if (items.isEmpty) return const SizedBox.shrink();
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Heading('Reviews'),
-                    for (final review in items)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(review['name']),
-                        subtitle: Text(review['body']),
-                        trailing: Rating(review),
-                      ),
+            Remote("vehicles/${widget.id}/reviews", (reviews) {
+              final items = records(reviews['data']);
+              final ownerReviews = records(reviews['owner_reviews']);
+              Widget reviewTile(Json review) => ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(review['name']),
+                subtitle: Text(review['body']),
+                trailing: Rating(review),
+              );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (ownerReviews.isNotEmpty) ...[
+                    const Heading('Owner reviews'),
+                    if (car['owner_name'] != null)
+                      Text(car['owner_name'], style: TextStyle(color: c.muted)),
+                    ...ownerReviews.map(reviewTile),
                   ],
-                );
-              },
-            ),
+                  if (items.isNotEmpty) ...[
+                    const Heading('Reviews'),
+                    ...items.map(reviewTile),
+                  ],
+                ],
+              );
+            }),
           ]),
           bottomNavigationBar: SafeArea(
             top: false,

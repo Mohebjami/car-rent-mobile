@@ -2,6 +2,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:roadora/core/ui.dart';
+import 'package:roadora/features/fleet/components.dart' show Dates;
 import 'package:roadora/features/fleet/domain.dart';
 import 'package:roadora/features/fleet/locations.dart';
 import 'package:roadora/features/fleet/pickup.dart';
@@ -11,6 +12,7 @@ import 'package:roadora/features/fleet/home.dart';
 import 'package:roadora/features/owner/dashboard.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:roadora/features/booking/invoice.dart';
+import 'package:roadora/features/booking/payment.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final car = <String, dynamic>{
@@ -71,6 +73,8 @@ class TestLocation extends GeolocatorPlatform {
 
 class TestApi extends RentalApi {
   List<String> selected = [];
+  Json? lastQuote;
+  bool checkoutOptions = false;
   List<Json> reviews = [];
   TestApi(super.prefs) {
     token = 'test';
@@ -86,8 +90,27 @@ class TestApi extends RentalApi {
     },
     'favorites' => {'ids': <int>[]},
     'catalog' => {
-      'vehicles': [car],
-      'currencies': {'USD': 1},
+      'vehicles': [
+        {...car, 'location': 'Herat'},
+      ],
+      if (checkoutOptions) ...{
+        'office': {
+          'latitude': 34.3529,
+          'longitude': 62.204,
+          'approximate': true,
+          'address': 'Herat Afghanistan, Mojtma Noewardat Afghanistan',
+        },
+        'payment_methods': [
+          {
+            'id': 2,
+            'type': 'bank',
+            'name': 'My bank',
+            'instructions': 'Account 123',
+          },
+          {'id': 3, 'type': 'card', 'name': 'Visa'},
+        ],
+      },
+      'currencies': {'AFN': 1, 'USD': 66.6667, 'EUR': 75},
       'categories': [
         {'name': 'Sedan', 'id': 1},
       ],
@@ -106,15 +129,18 @@ class TestApi extends RentalApi {
   @override
   Future<Json> post(String path, [Object? data]) async {
     if (path == 'quote') {
-      selected = List<String>.from((data as Json)['services'] ?? []);
+      lastQuote = data as Json;
+      selected = List<String>.from(data['services'] ?? []);
     }
     return {
       'days': 3,
+      'usd_total': 1380,
+      if (selected.contains('delivery')) 'delivery': {'km': 1.5},
       'total': 92000,
       'rental': 42000,
       'discount': 0,
       'deposit': 50000,
-      'extras': {},
+      'extras': {if (selected.contains('delivery')) 'delivery': 3000},
     };
   }
 }
@@ -199,6 +225,80 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('Home categories follow availability for the selected dates', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final api = TestApi(await SharedPreferences.getInstance());
+    final sedan = {
+      ...car,
+      'featured': false,
+      'location': 'Herat',
+      'busy': [
+        ['2027-01-01T00:00Z', '2027-01-04T00:00Z'],
+      ],
+    };
+    final container = ProviderContainer.test(
+      overrides: [
+        apiProvider.overrideWithValue(api),
+        catalogProvider.overrideWith(
+          (_) async => {
+            'categories': [
+              {'id': 1, 'name': 'Sedan'},
+              {'id': 2, 'name': 'SUV'},
+              {'id': 3, 'name': 'Luxury'},
+            ],
+            'vehicles': [
+              sedan,
+              {...sedan, 'id': 2, 'available': false},
+              {...sedan, 'id': 3, 'category_id': 2, 'available': false},
+            ],
+          },
+        ),
+      ],
+    );
+    final period = container.read(periodProvider.notifier);
+    period.select(
+      DateTimeRange(
+        start: DateTime.utc(2027, 1, 2),
+        end: DateTime.utc(2027, 1, 3),
+      ),
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const NojoomRent(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Recommended for you'), findsOneWidget);
+    expect(find.byType(Dates), findsNothing);
+    expect(find.text('Categories'), findsNothing);
+    expect(find.byType(ActionChip), findsNothing);
+
+    period.select(
+      DateTimeRange(
+        start: DateTime.utc(2027, 1, 4),
+        end: DateTime.utc(2027, 1, 5),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Categories'), findsOneWidget);
+    expect(find.byType(ActionChip), findsOneWidget);
+    await tester.tap(find.text('Sedan'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dates), findsOneWidget);
+    expect(find.text('1 car'), findsOneWidget);
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Sedan'))
+          .selected,
+      isTrue,
+    );
+    router.go('/');
+    await tester.pumpAndSettle();
+  });
+
   for (final (brand, model, logo) in [
     ('BNZ', 'C300', 'mercedes-benz'),
     ('Lexus', 'RX', 'lexus'),
@@ -268,6 +368,17 @@ void main() {
       inInclusiveRange(56.0, 560.0),
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Sign-in shows the new name and the same emblem as Home', (
+    tester,
+  ) async {
+    await show(tester, const Login());
+    expect(find.text('Nojoom rent a car'), findsOneWidget);
+    final logo = find.image(const AssetImage('assets/nojoom-emblem.png'));
+    expect(logo, findsOneWidget);
+    await show(tester, const Home());
+    expect(logo, findsOneWidget);
   });
 
   testWidgets('Password visibility and email survive sign-in mode changes', (
@@ -372,7 +483,7 @@ void main() {
   });
 
   test('Pickup coordinates only restore valid map points', () {
-    expect(pickupCoordinates('34.555300, 69.207500'), cities['Kabul']);
+    expect(pickupCoordinates('34.352900, 62.204000'), cities['Herat']);
     for (final address in [
       'Gate 2, Kabul',
       'NaN, 10',
@@ -459,7 +570,7 @@ void main() {
             apiProvider.overrideWithValue(api),
             pickupTilesProvider.overrideWith((_) => TestTiles()),
           ],
-          child: const Roadora(),
+          child: const NojoomRent(),
         ),
       );
       await tester.pumpAndSettle();
@@ -484,7 +595,7 @@ void main() {
               .widget<TextField>(find.byType(TextField).at(1))
               .controller!
               .text,
-          'Kabul',
+          'Herat',
         );
       }
 
@@ -517,7 +628,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Use this location'));
       await tester.pumpAndSettle();
-      const pin = '34.555300, 69.207500';
+      const pin = '34.352900, 62.204000';
       expect(pickup(), pin);
       await book();
       expect(pickup(), pin);
@@ -530,7 +641,7 @@ void main() {
             .markers
             .single
             .point,
-        cities['Kabul'],
+        cities['Herat'],
       );
       await tester.tap(find.byType(CloseButton));
       await tester.pumpAndSettle();
@@ -542,7 +653,71 @@ void main() {
       await tester.tap(find.byTooltip('Clear pickup location'));
       await tester.pumpAndSettle();
       await book();
-      expect(pickup(), 'Kabul');
+      expect(pickup(), 'Herat');
+      router.go('/');
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'Delivery pin updates quote and online methods show instructions and Visa charge',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final api = TestApi(await SharedPreferences.getInstance())
+        ..checkoutOptions = true;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            apiProvider.overrideWithValue(api),
+            pickupTilesProvider.overrideWith((_) => TestTiles()),
+            officeTilesProvider.overrideWith((_) => TestTiles()),
+          ],
+          child: const NojoomRent(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      router.push('/reserve/1');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Herat Afghanistan, Mojtma Noewardat Afghanistan'),
+        findsOneWidget,
+      );
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.pumpAndSettle();
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text('Optional services'));
+      expect(find.textContaining('20 AFN ≈ USD 0.30'), findsOneWidget);
+      await tap(find.widgetWithText(SwitchListTile, 'Delivery'));
+      await tester.tapAt(
+        tester.getCenter(find.byType(FlutterMap)) + const Offset(45, 0),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tap(find.text('Use this location'));
+      expect(api.lastQuote!['delivery_lng'], greaterThan(62.204));
+      expect(api.selected, ['delivery']);
+      expect(find.textContaining('1.5 km'), findsOneWidget);
+      final preferences = ProviderScope.containerOf(
+        tester.element(find.byType(Pick<int>)),
+      ).read(preferencesProvider.notifier);
+      preferences.set('currency', 'USD');
+      await tester.pumpAndSettle();
+      expect(find.text(r'$0.45'), findsOneWidget);
+      preferences.set('currency', 'EUR');
+      await tester.pumpAndSettle();
+      expect(find.text('0.40 EUR'), findsOneWidget);
+      await tap(find.byType(Pick<int>));
+      await tap(find.textContaining('My bank').last);
+      expect(find.text('Account 123'), findsOneWidget);
+      await tap(find.byType(Pick<int>));
+      await tap(find.textContaining('International Visa').last);
+      expect(find.text('USD 13.80'), findsOneWidget);
+      await tap(find.text('Rental terms and conditions'));
+      expect(find.textContaining('22%'), findsOneWidget);
       router.go('/');
       await tester.pumpAndSettle();
     },
@@ -571,7 +746,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [apiProvider.overrideWithValue(api)],
-          child: const Roadora(),
+          child: const NojoomRent(),
         ),
       );
       await tester.pumpAndSettle();
@@ -597,7 +772,10 @@ void main() {
         overrides: [apiProvider.overrideWithValue(api)],
       );
       await tester.pumpWidget(
-        UncontrolledProviderScope(container: container, child: const Roadora()),
+        UncontrolledProviderScope(
+          container: container,
+          child: const NojoomRent(),
+        ),
       );
       await tester.pumpAndSettle();
       expect(find.text('Hello, Sara'), findsOneWidget);
@@ -649,7 +827,7 @@ void main() {
         260,
         scrollable: find.byType(Scrollable).first,
       );
-      expect(find.text(r'$920'), findsOneWidget);
+      expect(find.text('920 AFN'), findsOneWidget);
       await tester.ensureVisible(find.text('Confirm reservation'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Confirm reservation'));

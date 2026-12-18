@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -6,17 +7,14 @@ import '../../core/ui.dart';
 import '../fleet/components.dart';
 import '../fleet/domain.dart';
 import '../fleet/pickup.dart';
+import '../fleet/locations.dart';
+import 'payment.dart';
 
-const extraLabels = {
-  'driver': 'Driver',
-  'insurance': 'Insurance',
-  'child_seat': 'Child seat',
-  'delivery': 'Delivery',
-};
+const extraLabels = {'driver': 'Driver', 'delivery': 'Delivery'};
 Future<MultipartFile> photoFile(XFile file) async {
   final name = file.name.contains('.') ? file.name : '${file.name}.jpg';
   final path = file.path;
-  if (path.isNotEmpty) {
+  if (!kIsWeb && path.isNotEmpty) {
     final length = await file.length();
     if (length == 0) throw const FormatException('File unreadable');
     if (length > 5 * 1024 * 1024) throw const FormatException('File too large');
@@ -72,7 +70,9 @@ class Breakdown extends ConsumerWidget {
         ),
         for (final e in (quote['extras'] as Map).entries)
           RowInfo(
-            extraLabels[e.key] ?? e.key.toString().replaceAll('_', ' '),
+            e.key == 'delivery' && quote['delivery'] != null
+                ? "${c.t('Delivery')} · ${quote['delivery']['km']} km × 20 AFN"
+                : extraLabels[e.key] ?? e.key.toString().replaceAll('_', ' '),
             ref.money(e.value),
           ),
         if (quote['discount'] > 0)
@@ -85,9 +85,9 @@ class Breakdown extends ConsumerWidget {
           ref.money(quote['total'] + extension),
         ),
         if (!cancelled &&
-            (ref.watch(preferencesProvider)["currency"] ?? "USD") != "USD")
+            (ref.watch(preferencesProvider)["currency"] ?? "AFN") != "AFN")
           RowInfo(
-            'Billed in USD',
+            'Total in AFN',
             ((quote['total'] + extension) / 100).toStringAsFixed(2),
           ),
       ],
@@ -113,7 +113,31 @@ class _CheckoutState extends ConsumerState<Checkout> {
   bool showMissing = false;
   final services = <String>{};
   bool get selfDrive => !services.contains('driver');
-  String method = 'cash', applied = '';
+  int methodId = 0;
+  bool accepted = false;
+  String applied = '';
+  final destination = TextEditingController();
+  bool get delivery => services.contains('delivery');
+
+  Future<void> chooseDelivery(Json office) async {
+    if (destination.text.isEmpty && pickupCoordinates(pickup.text) != null) {
+      destination.text = pickup.text;
+    }
+    final chosen = await choosePickup(
+      context,
+      destination,
+      "${office['latitude']}, ${office['longitude']}",
+      delivery: true,
+    );
+    if (!mounted || !chosen || pickupCoordinates(destination.text) == null) {
+      return;
+    }
+    setState(() {
+      services.add('delivery');
+      refresh();
+    });
+  }
+
   Future<Json>? quote;
   @override
   void initState() {
@@ -135,6 +159,7 @@ class _CheckoutState extends ConsumerState<Checkout> {
 
   @override
   void dispose() {
+    destination.dispose();
     pickup.dispose();
     dropoff.dispose();
     promo.dispose();
@@ -143,10 +168,15 @@ class _CheckoutState extends ConsumerState<Checkout> {
 
   Json payload() {
     final dates = ref.read(periodProvider);
+    final pin = delivery ? pickupCoordinates(destination.text) : null;
     return {
       'start': dates.start.toUtc().toIso8601String(),
       'end': dates.end.toUtc().toIso8601String(),
       'vehicle_id': widget.id,
+      if (pin != null) ...{
+        'delivery_lat': pin.latitude,
+        'delivery_lng': pin.longitude,
+      },
       if (services.isNotEmpty) 'services': services.toList(),
       'code': applied,
     };
@@ -166,7 +196,7 @@ class _CheckoutState extends ConsumerState<Checkout> {
     if (applied.isEmpty) ref.read(preferencesProvider.notifier).set('code', '');
   }
 
-  Future<void> submit(Json price) async {
+  Future<void> submit(Json price, String method) async {
     if (!validateFields(form)) return;
     if (files['identity'] == null || (selfDrive && files['license'] == null)) {
       setState(() => showMissing = true);
@@ -177,6 +207,9 @@ class _CheckoutState extends ConsumerState<Checkout> {
       );
       return;
     }
+    if (!accepted) {
+      throw const FormatException('Accept the rental terms to continue.');
+    }
     if (promo.text.trim() != applied) {
       throw const FormatException('Apply or clear your code.');
     }
@@ -184,7 +217,10 @@ class _CheckoutState extends ConsumerState<Checkout> {
     final body = {
       ...payload(),
       'total': price['total'].toString(),
-      'pickup': pickup.text.trim(),
+      'pickup': delivery ? destination.text : pickup.text.trim(),
+      'terms': '1',
+      if (methodId != 0) 'method_id': methodId,
+      if (method == 'card') 'usd_total': price['usd_total'],
       'dropoff': dropoff.text.trim(),
       'method': method,
     };
@@ -236,6 +272,17 @@ class _CheckoutState extends ConsumerState<Checkout> {
                 !extraLabels.containsKey(key) ||
                 (key == 'delivery' && car['delivery'] != true),
           );
+          final methods = records(catalog['payment_methods']);
+          final selected = methods
+              .where((m) => m['id'] == methodId)
+              .firstOrNull;
+          final method = methodId == 0 ? 'cash' : selected?['type'];
+          final office = catalog['office'] as Json?;
+          final usdRate = catalog['currencies']?['USD'] as num?;
+          final deliveryRate = rates['delivery'] ?? 2000;
+          final deliveryUsd = usdRate == null || usdRate <= 0
+              ? ''
+              : ' ≈ USD ${(deliveryRate / 100 / usdRate).toStringAsFixed(2)}';
           return Form(
             key: form,
             child: Body([
@@ -243,7 +290,20 @@ class _CheckoutState extends ConsumerState<Checkout> {
               gap,
               const Dates(),
               gap,
-              PickupLocationField(pickup, car['location']),
+              if (!delivery)
+                PickupLocationField(pickup, car['location'])
+              else
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.pin_drop_outlined, color: blue),
+                  title: Text(c.t('Delivery destination')),
+                  subtitle: Text(
+                    destination.text,
+                    textDirection: TextDirection.ltr,
+                  ),
+                  trailing: const Icon(Icons.edit_location_alt_outlined),
+                  onTap: () => chooseDelivery(office!),
+                ),
               Field('Drop-off location', dropoff),
               if (rates.isNotEmpty)
                 ExpansionTile(
@@ -266,19 +326,38 @@ class _CheckoutState extends ConsumerState<Checkout> {
                         title: Text(c.t(extraLabels[entry.key]!)),
                         subtitle: Text(
                           entry.key == 'delivery'
-                              ? ref.money(entry.value)
+                              ? "20 AFN$deliveryUsd / km · ${c.t('Straight-line distance from office')}"
                               : "${ref.money(entry.value)} / ${c.t('day')}",
                         ),
-                        onChanged: (enabled) => setState(() {
-                          if (enabled) {
-                            services.add(entry.key);
-                            if (!selfDrive) files.remove('license');
-                          } else {
-                            services.remove(entry.key);
+                        onChanged: (enabled) {
+                          if (enabled && entry.key == 'delivery') {
+                            if (office != null) chooseDelivery(office);
+                            return;
                           }
-                          refresh();
-                        }),
+                          setState(() {
+                            if (enabled) {
+                              services.add(entry.key);
+                              if (!selfDrive) files.remove('license');
+                            } else {
+                              services.remove(entry.key);
+                            }
+                            refresh();
+                          });
+                        },
                       ),
+                    if (delivery && office != null) ...[
+                      if (office['approximate'] == true)
+                        Text(
+                          c.t(
+                            'Delivery is measured from Herat city center until the office pin is confirmed.',
+                          ),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: () => chooseDelivery(office),
+                        icon: const Icon(Icons.map_outlined),
+                        label: Text(c.t('Change destination')),
+                      ),
+                    ],
                   ],
                 ),
               Heading('Documents', key: documents),
@@ -322,10 +401,29 @@ class _CheckoutState extends ConsumerState<Checkout> {
                   }),
                 ),
               const Heading('Payment'),
-              Pick<String>('Payment method', method, {
-                'cash': 'Cash at pickup',
-                if (catalog['card'] == true) 'card': 'Card · Stripe',
-              }, (v) => setState(() => method = v!)),
+              Pick<int>(
+                'Payment method',
+                methodId,
+                {
+                  0: 'Offline · Pay at office',
+                  for (final m in methods)
+                    m['id']:
+                        m['type'] == 'card' && m['name'] == 'International Visa'
+                        ? 'International Visa'
+                        : "${c.t(m['type'] == 'bank' ? 'Afghan online banking' : 'International Visa')} · ${m['name']}",
+                },
+                (v) => setState(() => methodId = v!),
+                requiredMessage: 'Required',
+              ),
+              if (method == 'cash' && office != null) OfficePayment(office),
+              if (selected?['instructions'] != null)
+                SelectableText(selected!['instructions']),
+              if (method == 'bank')
+                Text(
+                  c.t(
+                    'Transfer the AFN total after booking. Use your booking number as the payment reference.',
+                  ),
+                ),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -365,16 +463,41 @@ class _CheckoutState extends ConsumerState<Checkout> {
                   return Column(
                     children: [
                       Breakdown(state.data!),
+                      if (method == 'card') ...[
+                        RowInfo(
+                          'Visa',
+                          "USD ${(state.data!['usd_total'] / 100).toStringAsFixed(2)}",
+                        ),
+                        Text(
+                          c.t(
+                            'Cancel before pickup for a full refund. Card reservations require payment within 30 minutes.',
+                          ),
+                        ),
+                      ],
                       gap,
                       Text(
                         c.t(
-                          method == 'card'
-                              ? 'Cancel before pickup for a full refund. Card reservations require payment within 30 minutes.'
-                              : 'Pay at pickup, including the refundable deposit. Cancel free before pickup.',
+                          'Your booking stays under approval until an administrator verifies payment.',
+                        ),
+                      ),
+                      const RentalTerms(),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: accepted,
+                        onChanged: (value) =>
+                            setState(() => accepted = value == true),
+                        title: Text(
+                          c.t('I accept the rental terms and conditions.'),
                         ),
                       ),
                       gap,
-                      Primary('Confirm reservation', () => submit(state.data!)),
+                      Primary(
+                        'Confirm reservation',
+                        method == null
+                            ? null
+                            : () => submit(state.data!, method),
+                      ),
                     ],
                   );
                 },

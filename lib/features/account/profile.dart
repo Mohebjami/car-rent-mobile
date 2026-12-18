@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../core/ui.dart';
 import '../booking/checkout.dart';
+import '../booking/payment.dart';
 import 'auth.dart';
 
 class Profile extends ConsumerWidget {
@@ -131,9 +132,13 @@ class Profile extends ConsumerWidget {
                           if (c.mounted) toast(c, 'Identity document uploaded');
                         }),
                         icon: const Icon(Icons.upload_file),
-                        label: Text(c.t(user['identity_uploaded'] == true
-                            ? 'Replace ID / Passport'
-                            : 'Upload ID / Passport')),
+                        label: Text(
+                          c.t(
+                            user['identity_uploaded'] == true
+                                ? 'Replace ID / Passport'
+                                : 'Upload ID / Passport',
+                          ),
+                        ),
                       ),
                   ],
                 ),
@@ -150,6 +155,11 @@ class Profile extends ConsumerWidget {
               'Payment history',
               Icons.receipt_long_outlined,
               () => c.push('/payments'),
+            ),
+            option(
+              'Vehicle messages',
+              Icons.forum_outlined,
+              () => c.push('/inquiries'),
             ),
             option(
               'Notifications',
@@ -190,12 +200,46 @@ class Profile extends ConsumerWidget {
             'dark': 'Dark',
           }, 'system'),
           pick('Currency', 'currency', {
-            'USD': 'USD',
             'AFN': 'AFN',
-            'AED': 'AED',
-          }, 'USD'),
-          if (settings['currency'] != null && settings['currency'] != 'USD')
-            Text(c.t('Converted prices are estimates. Payments are in USD.')),
+            'USD': 'USD',
+            'EUR': 'EUR',
+          }, 'AFN'),
+          if (data?['currencies'] != null)
+            Panel(
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          c.t('Exchange rates'),
+                          style: Theme.of(c).textTheme.titleMedium,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: c.t('Refresh'),
+                        onPressed: () => ref.invalidate(catalogProvider),
+                        icon: const Icon(Icons.refresh),
+                      ),
+                    ],
+                  ),
+                  for (final code in ['USD', 'EUR'])
+                    if (data!['currencies'][code] != null)
+                      RowInfo('1 $code', "${data['currencies'][code]} AFN"),
+                  Text(
+                    data?['rates_updated_at'] == null
+                        ? c.t('Example rates')
+                        : "${c.t('Updated')} · ${data!['rates_updated_at']} UTC",
+                  ),
+                  Text(
+                    c.t(
+                      'Prices are based in AFN. Card payments are charged in USD.',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const RentalTerms(),
           if (user != null)
             TextButton(
               onPressed: () => guard(c, () async {
@@ -270,7 +314,9 @@ class _EditAccountState extends ConsumerState<EditAccount> {
           if (widget.business) ...[
             Field('Registration number', registration),
             const Heading('Identity document'),
-            Text(c.t('Upload your ID card or passport scan (JPG, PNG, or PDF).')),
+            Text(
+              c.t('Upload your ID card or passport scan (JPG, PNG, or PDF).'),
+            ),
             small,
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -296,7 +342,9 @@ class _EditAccountState extends ConsumerState<EditAccount> {
             if (widget.business && identity == null) {
               throw const FormatException('Select file');
             }
-            await ref.read(accountProvider.notifier).updateProfile(
+            await ref
+                .read(accountProvider.notifier)
+                .updateProfile(
                   widget.business ? 'business' : 'profile',
                   widget.business
                       ? FormData.fromMap({
@@ -305,10 +353,7 @@ class _EditAccountState extends ConsumerState<EditAccount> {
                           'phone': phone.text.trim(),
                           'identity': await photoFile(identity!),
                         })
-                      : {
-                          'name': name.text.trim(),
-                          'phone': phone.text.trim(),
-                        },
+                      : {'name': name.text.trim(), 'phone': phone.text.trim()},
                 );
             if (c.mounted) {
               if (widget.business) {
@@ -356,20 +401,12 @@ class _InboxState extends ConsumerState<Inbox> {
 
   @override
   Widget build(BuildContext c) {
-    final messages = widget.path.endsWith('messages'),
-        alerts = widget.path == 'alerts';
+    final messages = widget.path.endsWith('messages');
+    final inquiry = widget.path.startsWith('inquiries/');
     final provider = resourceProvider(widget.path);
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          c.t(
-            messages
-                ? 'Messages'
-                : alerts
-                ? 'Notifications'
-                : 'Customer support',
-          ),
-        ),
+        title: Text(c.t(messages ? 'Messages' : 'Customer support')),
       ),
       body: SignInGate(
         child: Column(
@@ -378,111 +415,215 @@ class _InboxState extends ConsumerState<Inbox> {
               child: Remote(widget.path, (result) {
                 var list = records(result['data']);
                 if (messages) list = list.reversed.toList();
-                return RefreshIndicator(
-                  onRefresh: () async {
-                    final _ = await ref.refresh(provider.future);
-                  },
-                  child: ListView(
-                    reverse: messages,
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(18),
-                    children: [
-                      if (list.isEmpty)
-                        const Empty(
-                          'Nothing here yet',
-                          icon: Icons.inbox_outlined,
+                return Column(
+                  children: [
+                    if (inquiry)
+                      ListTile(
+                        leading: const Icon(
+                          Icons.directions_car_outlined,
+                          color: blue,
                         ),
-                      for (final row in list) ...[
-                        Align(
-                          alignment:
-                              messages && row['user_id'] == ref.user?['id']
-                              ? AlignmentDirectional.centerEnd
-                              : AlignmentDirectional.centerStart,
-                          child: Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: c.panel,
-                              borderRadius: BorderRadius.circular(17),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(c.t(row['body'])),
-                                small,
-                                Text(
-                                  date(c, row['created_at']),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: c.muted,
+                        title: Text(
+                          result['contact'] ?? '',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(result['vehicle'] ?? ''),
+                      ),
+                    Expanded(
+                      child: RefreshIndicator(
+                        onRefresh: () async {
+                          final _ = await ref.refresh(provider.future);
+                        },
+                        child: ListView(
+                          reverse: messages,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(18),
+                          children: [
+                            if (list.isEmpty)
+                              Empty(
+                                inquiry
+                                    ? 'Ask the owner about this car before booking.'
+                                    : 'Nothing here yet',
+                                icon: Icons.inbox_outlined,
+                              ),
+                            for (final row in list) ...[
+                              Align(
+                                alignment:
+                                    messages &&
+                                        row['user_id'] == ref.user?['id']
+                                    ? AlignmentDirectional.centerEnd
+                                    : AlignmentDirectional.centerStart,
+                                child: Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color:
+                                        messages &&
+                                            row['user_id'] == ref.user?['id']
+                                        ? Theme.of(c).colorScheme.primary
+                                              .withValues(alpha: .12)
+                                        : c.panel,
+                                    borderRadius: BorderRadius.circular(17),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(row['body']),
+                                      small,
+                                      Text(
+                                        date(c, row['created_at']),
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: c.muted,
+                                        ),
+                                      ),
+                                      if (row['reply'] != null) ...[
+                                        const Divider(),
+                                        Text(row['reply']),
+                                      ],
+                                    ],
                                   ),
                                 ),
-                                if (row['reply'] != null) ...[
-                                  const Divider(),
-                                  Text(row['reply']),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                        small,
-                      ],
-                    ],
-                  ),
-                );
-              }),
-            ),
-            if (!alerts)
-              SafeArea(
-                top: false,
-                minimum: const EdgeInsets.all(14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: input,
-                        maxLines: 3,
-                        minLines: 1,
-                        decoration: InputDecoration(
-                          hintText: c.t(
-                            messages ? 'Message' : 'Describe your issue',
-                          ),
+                              ),
+                              small,
+                            ],
+                          ],
                         ),
                       ),
                     ),
-                    side,
-                    IconButton.filled(
-                      tooltip: c.t('Send'),
-                      onPressed: sending
-                          ? null
-                          : () => guard(c, () async {
-                              final draft = input.text;
-                              if (draft.trim().isEmpty) return;
-                              setState(() => sending = true);
-                              try {
-                                await ref.api.post(widget.path, {
-                                  'body': draft.trim(),
-                                });
-                                if (mounted) {
-                                  if (input.text == draft) input.clear();
-                                  ref.invalidate(provider);
-                                }
-                              } finally {
-                                if (mounted) setState(() => sending = false);
-                              }
-                            }),
-                      icon: sending
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.send_rounded),
-                    ),
                   ],
-                ),
+                );
+              }),
+            ),
+            SafeArea(
+              top: false,
+              minimum: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: input,
+                      maxLines: 3,
+                      minLines: 1,
+                      decoration: InputDecoration(
+                        hintText: c.t(
+                          messages ? 'Message' : 'Describe your issue',
+                        ),
+                      ),
+                    ),
+                  ),
+                  side,
+                  IconButton.filled(
+                    tooltip: c.t('Send'),
+                    onPressed: sending
+                        ? null
+                        : () => guard(c, () async {
+                            final draft = input.text;
+                            if (draft.trim().isEmpty) return;
+                            setState(() => sending = true);
+                            try {
+                              await ref.api.post(widget.path, {
+                                'body': draft.trim(),
+                              });
+                              if (mounted) {
+                                if (input.text == draft) input.clear();
+                                ref.invalidate(provider);
+                                if (inquiry) {
+                                  ref.invalidate(resourceProvider('inquiries'));
+                                }
+                              }
+                            } finally {
+                              if (mounted) setState(() => sending = false);
+                            }
+                          }),
+                    icon: sending
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send_rounded),
+                  ),
+                ],
               ),
+            ),
           ],
         ),
       ),
     );
   }
+}
+
+class Inquiries extends ConsumerWidget {
+  const Inquiries({super.key});
+  @override
+  Widget build(BuildContext c, WidgetRef ref) => Scaffold(
+    appBar: AppBar(title: Text(c.t('Vehicle messages'))),
+    body: SignInGate(
+      child: Remote('inquiries', (result) {
+        final threads = records(result['data']);
+        return Body(
+          [
+            if (threads.isEmpty)
+              const Empty(
+                'No vehicle messages yet',
+                icon: Icons.forum_outlined,
+              ),
+            for (final row in threads) ...[
+              Panel(
+                onTap: () async {
+                  await c.push(
+                    "/inquiries/${row['vehicle_id']}/${row['customer_id']}",
+                  );
+                  if (c.mounted) ref.invalidate(resourceProvider('inquiries'));
+                },
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            row['customer_id'] == ref.user?['id']
+                                ? row['owner']
+                                : row['customer'],
+                            style: Theme.of(c).textTheme.titleMedium,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        side,
+                        Text(
+                          date(c, row['created_at']),
+                          style: TextStyle(color: c.muted, fontSize: 11),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      "${row['brand']} ${row['model']}",
+                      style: TextStyle(
+                        color: Theme.of(c).colorScheme.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    small,
+                    Text(
+                      row['body'],
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: c.muted),
+                    ),
+                  ],
+                ),
+              ),
+              small,
+            ],
+          ],
+          refresh: () async {
+            final _ = await ref.refresh(resourceProvider('inquiries').future);
+          },
+        );
+      }),
+    ),
+  );
 }

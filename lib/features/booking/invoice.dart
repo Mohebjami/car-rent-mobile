@@ -4,6 +4,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../../core/api.dart';
+import '../../core/brand.dart';
 import '../fleet/domain.dart';
 
 const _accent = PdfColor.fromInt(0xff2456f5);
@@ -44,7 +45,13 @@ pw.TextDirection _direction(String value) =>
     : pw.TextDirection.ltr;
 
 Future<Uint8List> invoiceBytes(Json b, List<Json> transactions) async {
-  final pdf = pw.Document();
+  final pdf = pw.Document(
+    author: appName,
+    title: "$appName · Invoice #${b['id']}",
+  );
+  final logo = pw.MemoryImage(
+    (await rootBundle.load(appLogo)).buffer.asUint8List(),
+  );
   final font = pw.Font.ttf(await rootBundle.load('assets/fonts/Vazirmatn.ttf'));
   final car = b['vehicle'] as Json;
   final q = b['quote'] as Json;
@@ -55,7 +62,7 @@ Future<Uint8List> invoiceBytes(Json b, List<Json> transactions) async {
     0,
     (sum, tx) => sum + ((tx['amount'] as num?) ?? 0),
   );
-  String amount(num cents) => 'USD ${(cents / 100).toStringAsFixed(2)}';
+  String amount(num cents) => 'AFN ${(cents / 100).toStringAsFixed(2)}';
 
   final itemRows = <pw.TableRow>[];
   void item(String label, num cents) => itemRows.add(
@@ -83,7 +90,12 @@ Future<Uint8List> invoiceBytes(Json b, List<Json> transactions) async {
 
   item('Rental · ${q['days']} days', (q['rental'] as num?) ?? 0);
   for (final extra in extras.entries) {
-    item(_title(extra.key.toString()), (extra.value as num?) ?? 0);
+    item(
+      extra.key == 'delivery' && q['delivery'] != null
+          ? "Delivery · ${q['delivery']['km']} km × 20 AFN"
+          : _title(extra.key.toString()),
+      (extra.value as num?) ?? 0,
+    );
   }
   if (((q['discount'] as num?) ?? 0) > 0) {
     final code = (q['code'] as String?) ?? '';
@@ -179,7 +191,7 @@ Future<Uint8List> invoiceBytes(Json b, List<Json> transactions) async {
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
             pw.Text(
-              'Roadora · Thank you for choosing us',
+              '$appName · Thank you for choosing us',
               style: const pw.TextStyle(fontSize: 8, color: _muted),
             ),
             pw.Text(
@@ -194,24 +206,27 @@ Future<Uint8List> invoiceBytes(Json b, List<Json> transactions) async {
           crossAxisAlignment: pw.CrossAxisAlignment.start,
           mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
           children: [
-            pw.Column(
-              crossAxisAlignment: pw.CrossAxisAlignment.start,
-              children: [
-                pw.Text(
-                  'ROADORA',
-                  style: const pw.TextStyle(
-                    fontSize: 26,
-                    color: _accent,
-                    fontWeight: pw.FontWeight.bold,
-                    letterSpacing: 1.5,
+            pw.Image(logo, width: 48, height: 48),
+            pw.SizedBox(width: 10),
+            pw.Expanded(
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    appName,
+                    style: const pw.TextStyle(
+                      fontSize: 20,
+                      color: _accent,
+                      fontWeight: pw.FontWeight.bold,
+                    ),
                   ),
-                ),
-                pw.SizedBox(height: 2),
-                pw.Text(
-                  'Premium car rentals',
-                  style: const pw.TextStyle(fontSize: 9, color: _muted),
-                ),
-              ],
+                  pw.SizedBox(height: 2),
+                  pw.Text(
+                    'Premium car rentals',
+                    style: const pw.TextStyle(fontSize: 9, color: _muted),
+                  ),
+                ],
+              ),
             ),
             pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.end,
@@ -452,7 +467,7 @@ Future<Uint8List> invoiceBytes(Json b, List<Json> transactions) async {
           child: pw.Text(
             'This invoice reflects the rental charges and transactions recorded '
             'for your booking. Keep it for your records. Questions? Contact '
-            'Roadora support from the app.',
+            '$appName support from the app.',
             style: const pw.TextStyle(
               fontSize: 8,
               color: _muted,
@@ -469,6 +484,6 @@ Future<Uint8List> invoiceBytes(Json b, List<Json> transactions) async {
 Future<void> invoice(Json b, List<Json> transactions) async {
   await Printing.sharePdf(
     bytes: await invoiceBytes(b, transactions),
-    filename: "Roadora-${b['id']}.pdf",
+    filename: "$appName - ${b['id']}.pdf",
   );
 }

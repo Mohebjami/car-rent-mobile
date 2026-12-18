@@ -23,6 +23,11 @@ class Dashboard extends ConsumerWidget {
         title: Text(c.t('Owner dashboard')),
         actions: [
           IconButton(
+            onPressed: () => c.push('/inquiries'),
+            tooltip: c.t('Vehicle messages'),
+            icon: const Icon(Icons.forum_outlined),
+          ),
+          IconButton(
             onPressed: () => c.push('/listing'),
             tooltip: c.t('Add car'),
             icon: const Icon(Icons.add_circle_outline),
@@ -35,16 +40,11 @@ class Dashboard extends ConsumerWidget {
           final completed = trips.where((b) => b['status'] == 'completed');
           final revenue = completed.fold<int>(
             0,
-            (sum, b) =>
-                sum +
-                        (((b['quote']['total'] -
-                                        b['quote']['deposit'] +
-                                        b['extension_due']) *
-                                    (100 - b['commission'])) /
-                                100)
-                            .round()
-                    as int,
+            (sum, b) => sum + (b['owner_share'] as int),
           );
+          final paid = completed
+              .where((b) => b['owner_paid_at'] != null)
+              .fold<int>(0, (sum, b) => sum + (b['owner_share'] as int));
           return Body(
             [
               Text(
@@ -64,6 +64,13 @@ class Dashboard extends ConsumerWidget {
                 child: Column(
                   children: [
                     RowInfo('Net earnings', ref.money(revenue)),
+                    RowInfo('Paid to you', ref.money(paid)),
+                    RowInfo('Payout due', ref.money(revenue - paid)),
+                    Text(
+                      c.t(
+                        'New rentals include a 22% platform commission. Deposits are excluded.',
+                      ),
+                    ),
                     RowInfo('Completed rentals', completed.length.toString()),
                     RowInfo(
                       'Pending requests',
@@ -225,16 +232,17 @@ class _ListingState extends ConsumerState<Listing> {
     'deposit': 'Deposit',
     'features': 'Features, separated by commas',
     'description': 'Description',
+    'problems': 'Known problems (optional)',
   };
   static const rates = ['daily', 'weekly', 'monthly', 'deposit'];
   final photos = <XFile>[];
   final Map<String, ImageProvider> previews = {};
   final docs = <XFile>[];
   static const priceLimits = {
-    'daily': 10000,
-    'weekly': 70000,
-    'monthly': 300000,
-    'deposit': 50000,
+    'daily': 1000000,
+    'weekly': 7000000,
+    'monthly': 30000000,
+    'deposit': 5000000,
   };
 
   String? validateInput(String key, String value) {
@@ -370,12 +378,19 @@ class _ListingState extends ConsumerState<Listing> {
             for (final k in ['Petrol', 'Diesel', 'Hybrid', 'Electric']) k: k,
           }, (v) => setState(() => fuel = v!)),
           for (final entry in fields.entries) ...[
-            if (entry.key == 'daily') const Heading('Prices in USD'),
+            if (entry.key == 'daily') const Heading('Prices in AFN'),
+            if (entry.key == 'daily')
+              Text(
+                c.t(
+                  'New rentals include a 22% platform commission. Deposits are excluded.',
+                ),
+              ),
             Field(
               entry.value,
               inputs[entry.key]!,
-              lines: entry.key == 'description' ? 3 : 1,
-              requiredField: entry.key != 'features',
+              lines: ['description', 'problems'].contains(entry.key) ? 3 : 1,
+              limit: entry.key == 'problems' ? 1500 : null,
+              requiredField: !['features', 'problems'].contains(entry.key),
               type:
                   rates.contains(entry.key) ||
                       ['year', 'seats'].contains(entry.key)
@@ -550,16 +565,17 @@ class _ListingState extends ConsumerState<Listing> {
           ],
           gap,
           const Heading('Car documents'),
-          Text(c.t('Upload vehicle registration or ownership documents (JPG, PNG, or PDF). Required before admin review.')),
+          Text(
+            c.t(
+              'Upload vehicle registration or ownership documents (JPG, PNG, or PDF). Required before admin review.',
+            ),
+          ),
           small,
           for (var i = 0; i < docs.length; i++)
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.description_outlined, color: blue),
-              title: Text(
-                docs[i].name,
-                overflow: TextOverflow.ellipsis,
-              ),
+              title: Text(docs[i].name, overflow: TextOverflow.ellipsis),
               trailing: IconButton(
                 onPressed: () => setState(() => docs.removeAt(i)),
                 icon: const Icon(Icons.close),
@@ -575,7 +591,9 @@ class _ListingState extends ConsumerState<Listing> {
                     }
                   }),
             icon: const Icon(Icons.upload_file),
-            label: Text(c.t(docs.isEmpty ? 'Select documents' : 'Add document')),
+            label: Text(
+              c.t(docs.isEmpty ? 'Select documents' : 'Add document'),
+            ),
           ),
           gap,
           Text(c.t('New or edited cars require approval before publishing.')),

@@ -35,7 +35,7 @@ class RentalApi {
       if (previous != null && previous != next) 'previous': previous,
     });
     device = next;
-    if (!kIsWeb) await vault.write(key: 'roadora-device', value: next);
+    if (!kIsWeb) await vault.write(key: 'nojoom-rent-device', value: next);
   }
 
   final SharedPreferences prefs;
@@ -60,9 +60,9 @@ class RentalApi {
     token = value;
     if (kIsWeb) return;
     if (value == null) {
-      await vault.delete(key: 'roadora-token');
+      await vault.delete(key: 'nojoom-rent-token');
     } else {
-      await vault.write(key: 'roadora-token', value: value);
+      await vault.write(key: 'nojoom-rent-token', value: value);
     }
   }
 }
@@ -76,9 +76,11 @@ class Account extends AsyncNotifier<Json?> {
   RentalApi get api => ref.read(apiProvider);
   @override
   Future<Json?> build() async {
-    api.token ??= kIsWeb ? null : await api.vault.read(key: 'roadora-token');
+    api.token ??= kIsWeb
+        ? null
+        : await api.vault.read(key: 'nojoom-rent-token');
     if (api.token == null) return null;
-    if (!kIsWeb) api.device ??= await api.vault.read(key: 'roadora-device');
+    if (!kIsWeb) api.device ??= await api.vault.read(key: 'nojoom-rent-device');
     try {
       return await api.get('me');
     } on DioException catch (e) {
@@ -108,7 +110,7 @@ class Account extends AsyncNotifier<Json?> {
     }
     await api.save(null);
     api.device = null;
-    if (!kIsWeb) await api.vault.delete(key: 'roadora-device');
+    if (!kIsWeb) await api.vault.delete(key: 'nojoom-rent-device');
     state = const AsyncData(null);
   }
 }
@@ -140,7 +142,10 @@ class Preferences extends Notifier<Map<String, String>> {
     return {
       'lang': lang,
       for (final k in ['theme', 'currency', 'city', 'code'])
-        if (p.getString(k) != null) k: p.getString(k)!,
+        if (p.getString(k) != null &&
+            (k != 'currency' ||
+                const ['AFN', 'USD', 'EUR'].contains(p.getString(k))))
+          k: p.getString(k)!,
     };
   }
 
@@ -161,10 +166,10 @@ extension RentalRef on WidgetRef {
   RentalApi get api => read(apiProvider);
   Json? get user => read(accountProvider).value;
   String money(num cents) {
-    final currency = watch(preferencesProvider)['currency'] ?? 'USD';
+    final currency = watch(preferencesProvider)['currency'] ?? 'AFN';
     final rates = watch(catalogProvider).value?['currencies'];
-    final unit = rates?[currency] == null ? 'USD' : currency;
-    final sum = (cents * (rates?[unit] ?? 1)).round() / 100;
+    final unit = rates?[currency] == null ? 'AFN' : currency;
+    final sum = (cents / (rates?[unit] ?? 1)).round() / 100;
     final amount = (sum % 1 == 0 ? _whole : _fractional).format(sum.abs());
     final signed = unit == 'USD' ? '\$$amount' : '$amount $unit';
     return sum < 0 ? '−$signed' : signed;

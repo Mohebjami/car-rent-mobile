@@ -9,6 +9,7 @@ import 'core/navigation.dart';
 import 'core/ui.dart';
 import 'features/account/auth.dart';
 import 'features/account/profile.dart';
+import 'features/account/notifications.dart';
 import 'features/booking/checkout.dart';
 import 'features/booking/trips.dart';
 import 'features/booking/ledger.dart';
@@ -25,7 +26,7 @@ Future<void> main() async {
     ProviderScope(
       retry: (_, _) => null,
       overrides: [apiProvider.overrideWithValue(api)],
-      child: const Roadora(),
+      child: const NojoomRent(),
     ),
   );
 }
@@ -70,6 +71,13 @@ final router = GoRouter(
       path: '/messages/:id',
       builder: (c, s) => Inbox('bookings/${_id(s)}/messages'),
     ),
+    GoRoute(
+      path: '/inquiries/:id/:customer',
+      builder: (c, s) {
+        final customer = int.tryParse(s.pathParameters['customer'] ?? '') ?? 0;
+        return Inbox('inquiries/${_id(s)}/$customer/messages');
+      },
+    ),
     GoRoute(path: '/listing', builder: (c, s) => Listing(s.extra as Json?)),
     for (final item in const <String, Widget>{
       '/login': Login(),
@@ -79,7 +87,8 @@ final router = GoRouter(
       '/business': EditAccount(true),
       '/owner': Dashboard(),
       '/support': Inbox('tickets'),
-      '/alerts': Inbox('alerts'),
+      '/alerts': NotificationsPage(),
+      '/inquiries': Inquiries(),
     }.entries)
       GoRoute(path: item.key, builder: (c, s) => item.value),
   ],
@@ -162,13 +171,13 @@ ThemeData rentalTheme(bool dark, String lang) {
   );
 }
 
-class Roadora extends ConsumerStatefulWidget {
-  const Roadora({super.key});
+class NojoomRent extends ConsumerStatefulWidget {
+  const NojoomRent({super.key});
   @override
-  ConsumerState<Roadora> createState() => _RoadoraState();
+  ConsumerState<NojoomRent> createState() => _NojoomRentState();
 }
 
-class _RoadoraState extends ConsumerState<Roadora> {
+class _NojoomRentState extends ConsumerState<NojoomRent> {
   StreamSubscription? messages, tokens, opened;
   @override
   void initState() {
@@ -176,6 +185,7 @@ class _RoadoraState extends ConsumerState<Roadora> {
     if (!firebaseReady) return;
     messages = FirebaseMessaging.onMessage.listen((event) {
       ref.invalidate(resourceProvider('alerts'));
+      ref.invalidate(resourceProvider('inquiries'));
       ref.invalidate(resourceProvider('bookings'));
     });
     opened = FirebaseMessaging.onMessageOpenedApp.listen(
@@ -209,7 +219,7 @@ class _RoadoraState extends ConsumerState<Roadora> {
     final lang = prefs['lang'] ?? 'en';
     return MaterialApp.router(
       debugShowCheckedModeBanner: false,
-      title: 'Roadora',
+      title: appName,
       routerConfig: router,
       scrollBehavior: const MaterialScrollBehavior().copyWith(
         dragDevices: {

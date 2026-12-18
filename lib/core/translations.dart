@@ -1,4 +1,99 @@
 const translations = <String, List<String>>{
+  "Under approval": ["در انتظار تأیید", "بانتظار الموافقة"],
+  "Transfer amount": ["مبلغ انتقال", "مبلغ التحويل"],
+  "Reference": ["شماره مرجع", "المرجع"],
+  "Offline \u00b7 Pay at office": ["حضوری · پرداخت در دفتر", "الدفع في المكتب"],
+  "Afghan online banking": [
+    "بانکداری آنلاین افغانستان",
+    "الخدمات المصرفية الأفغانية عبر الإنترنت",
+  ],
+  "International Visa": ["ویزای بین‌المللی", "فيزا دولية"],
+  "Bank transfer": ["انتقال بانکی", "تحويل مصرفي"],
+  "bank": ["انتقال بانکی", "تحويل مصرفي"],
+  "Prices in AFN": ["قیمت‌ها به افغانی", "الأسعار بالأفغاني"],
+  "Total in AFN": ["مجموع به افغانی", "المجموع بالأفغاني"],
+  "Delivery destination": ["مقصد تحویل", "وجهة التوصيل"],
+  "Straight-line distance from office": [
+    "فاصله مستقیم از دفتر",
+    "المسافة المباشرة من المكتب",
+  ],
+  "Delivery is measured from Herat city center until the office pin is confirmed.":
+      [
+        "تا ثبت موقعیت دقیق دفتر، فاصله از مرکز شهر هرات محاسبه می‌شود.",
+        "تُحسب المسافة من وسط هرات حتى تأكيد موقع المكتب.",
+      ],
+  "Change destination": ["تغییر مقصد", "تغيير الوجهة"],
+  "Transfer the AFN total after booking. Use your booking number as the payment reference.":
+      [
+        "پس از رزرو، مبلغ را به افغانی انتقال دهید و شماره رزرو را در مرجع پرداخت بنویسید.",
+        "حوّل المبلغ بالأفغاني بعد الحجز واستخدم رقم الحجز كمرجع للدفع.",
+      ],
+  "Your booking stays under approval until an administrator verifies payment.":
+      [
+        "رزرو شما تا بررسی پرداخت توسط مدیر در انتظار تأیید می‌ماند.",
+        "يبقى حجزك قيد الموافقة حتى يتحقق المسؤول من الدفع.",
+      ],
+  "Rental terms and conditions": [
+    "شرایط و مقررات کرایه",
+    "شروط وأحكام الإيجار",
+  ],
+  "I accept the rental terms and conditions.": [
+    "شرایط و مقررات کرایه را می‌پذیرم.",
+    "أوافق على شروط وأحكام الإيجار.",
+  ],
+  "Accept the rental terms to continue.": [
+    "برای ادامه شرایط کرایه را بپذیرید.",
+    "وافق على شروط الإيجار للمتابعة.",
+  ],
+  "Open in Maps": ["باز کردن در نقشه", "فتح في الخرائط"],
+  "Approximate map of Herat. Confirm the office location before travelling.": [
+    "نقشه تقریبی هرات است. پیش از حرکت آدرس دفتر را تأیید کنید.",
+    "خريطة تقريبية لهرات. تأكد من موقع المكتب قبل الذهاب.",
+  ],
+  "Paid to you": ["پرداخت شده به شما", "المدفوع لك"],
+  "Payout due": ["مبلغ قابل پرداخت به شما", "المستحق لك"],
+  "New rentals include a 22% platform commission. Deposits are excluded.": [
+    "کمیسیون برنامه برای کرایه‌های جدید ۲۲٪ است. تضمین شامل نیست.",
+    "عمولة المنصة ٢٢٪ للإيجارات الجديدة باستثناء التأمين المسترد.",
+  ],
+  "Updated": ["آخرین تغییر", "آخر تحديث"],
+  "Exchange rates": ["نرخ اسعار", "أسعار الصرف"],
+  "Example rates": ["نرخ‌های نمونه", "أسعار توضيحية"],
+  "Prices are based in AFN. Card payments are charged in USD.": [
+    "قیمت‌ها به افغانی است. پرداخت کارت به دالر انجام می‌شود.",
+    "الأسعار بالأفغاني وتُحصّل مدفوعات البطاقة بالدولار.",
+  ],
+  "Your booking is under approval until an administrator verifies payment. Cancel before pickup for a full refund. The deposit is returned after completion.":
+      [
+        "رزرو تا تأیید پرداخت توسط مدیر معلق است. در صورت لغو پیش از تحویل، تمام مبلغ برمی‌گردد. تضمین پس از ختم کرایه بازگردانده می‌شود.",
+        "ينتظر الحجز موافقة المسؤول على الدفع. تسترد المبلغ بالكامل عند الإلغاء قبل الاستلام ويُرد التأمين بعد انتهاء الإيجار.",
+      ],
+  "Only approved drivers with a valid licence may drive. Follow traffic laws, use the car lawfully and return it on time in the agreed condition.":
+      [
+        "فقط رانندگان تأییدشده دارای جواز معتبر حق رانندگی دارند. قوانین ترافیک را رعایت کنید و موتر را به موقع و در وضعیت توافق‌شده برگردانید.",
+        "يُسمح بالقيادة للسائقين المعتمدين برخصة سارية فقط. التزم بالقوانين وأعد السيارة في الموعد والحالة المتفق عليها.",
+      ],
+  "During the rental, the renter is responsible for violations, fines, accidents, damage and vehicle breakdowns, subject to applicable law and insurance coverage. Report any incident promptly to the owner and support. Obtain approval before repairs.":
+      [
+        "در جریان کرایه، مسئولیت تخلفات، جریمه‌ها، حوادث، خسارات و خرابی موتر با رعایت قانون و پوشش بیمه به عهده کرایه‌گیرنده است. فوراً مالک و پشتیبانی را خبر کنید و قبل از ترمیم اجازه بگیرید.",
+        "يتحمل المستأجر مسؤولية المخالفات والغرامات والحوادث والأضرار والأعطال خلال الإيجار وفق القانون والتغطية التأمينية. أبلغ المالك والدعم فوراً واحصل على موافقة قبل الإصلاح.",
+      ],
+  "Record existing damage at handover. The owner must provide a roadworthy vehicle and disclose known faults. Mandatory rights and liability for pre-existing defects are preserved.":
+      [
+        "آسیب‌های قبلی را هنگام تحویل ثبت کنید. مالک باید موتر سالم تحویل دهد و عیب‌های شناخته‌شده را اعلام کند. حقوق قانونی و مسئولیت عیب‌های قبلی محفوظ است.",
+        "وثّق الأضرار السابقة عند الاستلام. يلتزم المالك بتوفير سيارة صالحة للسير والإفصاح عن العيوب المعروفة. تبقى الحقوق الإلزامية والمسؤولية عن العيوب السابقة محفوظة.",
+      ],
+  "Delivery costs 20 AFN per straight-line kilometre from the office. Approved extensions are paid in cash on return.":
+      [
+        "تحویل به ازای هر کیلومتر فاصله مستقیم از دفتر ۲۰ افغانی هزینه دارد. هزینه تمدید تأییدشده هنگام بازگشت نقداً پرداخت می‌شود.",
+        "التوصيل ٢٠ أفغاني لكل كيلومتر بخط مستقيم من المكتب. تُدفع رسوم التمديد المعتمد نقداً عند الإرجاع.",
+      ],
+  "Nojoom rent a car keeps 22% of completed rental charges after discounts, including services and extensions. The owner receives 78%. Refundable deposits are excluded.":
+      [
+        "اجاره موتر نجوم از کرایه تکمیل‌شده پس از تخفیف، شامل خدمات و تمدید، ۲۲٪ کمیسیون می‌گیرد و سهم مالک ۷۸٪ است. تضمین شامل نیست.",
+        "تحتفظ نجوم لتأجير السيارات بنسبة ٢٢٪ من الإيجار المكتمل بعد الخصومات بما في ذلك الخدمات والتمديدات. يحصل المالك على ٧٨٪ ويُستثنى التأمين المسترد.",
+      ],
+
   "Vehicle details": ["مشخصات موتر", "تفاصيل السيارة"],
   "Nothing due": ["مبلغی قابل پرداخت نیست", "لا يوجد مبلغ مستحق"],
   "Original total": ["مجموع اولیه", "الإجمالي الأصلي"],
@@ -189,6 +284,45 @@ const translations = <String, List<String>>{
   "Delivery": ["رساندن موتر", "التوصيل"],
   "Deposit": ["تضمین", "مبلغ التأمين"],
   "Describe your issue": ["مشکل خود را شرح دهید", "صف مشكلتك"],
+  "Known problems (optional)": [
+    "مشکلات موتر (اختیاری)",
+    "مشكلات السيارة (اختياري)",
+  ],
+  "Known problems": ["مشکلات موتر", "مشكلات السيارة"],
+  "Message owner": ["پیام به مالک", "راسل المالك"],
+  "Vehicle messages": ["پیام‌های موترها", "رسائل السيارات"],
+  "No vehicle messages yet": [
+    "هنوز پیامی درباره موترها ندارید",
+    "لا توجد رسائل عن السيارات بعد",
+  ],
+  "Ask the owner about this car before booking.": [
+    "پیش از رزرو، از مالک درباره این موتر بپرسید.",
+    "اسأل المالك عن هذه السيارة قبل الحجز.",
+  ],
+  "Owner reviews": ["نظرها درباره مالک", "تقييمات المالك"],
+  "Rate the owner": ["به مالک امتیاز دهید", "قيّم المالك"],
+  "Owner review": ["نظر درباره مالک", "تقييم المالك"],
+  "Post owner review": ["ثبت نظر درباره مالک", "نشر تقييم المالك"],
+  "Review posted": ["نظر ثبت شد", "تم نشر التقييم"],
+  "Open ad": ["باز کردن تبلیغ", "فتح الإعلان"],
+  "Code copied": ["کد کاپی شد", "تم نسخ الرمز"],
+  "Today": ["امروز", "اليوم"],
+  "Yesterday": ["دیروز", "أمس"],
+  "Bookings": ["رزروها", "الحجوزات"],
+  "Updates": ["تازه‌ها", "المستجدات"],
+  "No notifications yet": ["هنوز اعلانی ندارید", "لا توجد إشعارات بعد"],
+  "New message": ["پیام جدید", "رسالة جديدة"],
+  "Rental reminder": ["یادآوری کرایه", "تذكير بالإيجار"],
+  "Announcement": ["اطلاعیه", "إعلان"],
+  "Booking update": ["تغییر در رزرو", "تحديث الحجز"],
+  "Payment received": ["پرداخت دریافت شد", "تم استلام الدفعة"],
+  "Reservation confirmed": ["رزرو تأیید شد", "تم تأكيد الحجز"],
+  "Reservation cancelled": ["رزرو لغو شد", "تم إلغاء الحجز"],
+  "Rental started": ["کرایه آغاز شد", "بدأ الإيجار"],
+  "Rental completed": ["کرایه تکمیل شد", "اكتمل الإيجار"],
+  "Extension approved": ["تمدید تأیید شد", "تمت الموافقة على التمديد"],
+  "Extension declined": ["تمدید رد شد", "تم رفض التمديد"],
+  "Refund issued": ["مبلغ بازگردانده شد", "تم رد المبلغ"],
   "Description": ["توضیحات", "الوصف"],
   "Diesel": ["دیزل", "ديزل"],
   "Discount added at checkout": [
@@ -238,18 +372,15 @@ const translations = <String, List<String>>{
     "اگر حساب دارید، ایمیل خود را بررسی کنید.",
     "إذا كان لديك حساب، تحقق من بريدك الإلكتروني.",
   ],
-  "Insurance": ["بیمه", "تغطية تأمينية"],
   "Invalid email": ["ایمیل نامعتبر است", "بريد إلكتروني غير صالح"],
   "Invalid number": ["عدد نامعتبر است", "رقم غير صالح"],
   "Invalid phone number": ["شماره تلفن نامعتبر است", "رقم الهاتف غير صالح"],
   "Invalid price": ["قیمت نامعتبر است", "سعر غير صالح"],
-  "Kabul": ["کابل", "كابل"],
   "Language": ["زبان", "اللغة"],
   "Light": ["روشن", "فاتح"],
   "List your cars": ["ثبت موترهای شما", "اعرض سياراتك"],
   "Location": ["موقعیت", "الموقع"],
   "Manual": ["دستی", "يدوي"],
-  "Mazar-i-Sharif": ["مزار شریف", "مزار شريف"],
   "Message": ["پیام", "رسالة"],
   "Messages": ["پیام‌ها", "الرسائل"],
   "Model": ["مدل", "الطراز"],
@@ -385,7 +516,10 @@ const translations = <String, List<String>>{
   "Verified": ["تأیید شده", "موثّق"],
   "Verify": ["تأیید", "تحقق"],
   "Weekly": ["هفته‌وار", "أسبوعي"],
-  "Welcome to Roadora": ["به رودورا خوش آمدید", "أهلًا بك في رودورا"],
+  "Welcome to Nojoom rent a car": [
+    "به اجاره موتر نجوم خوش آمدید",
+    "أهلًا بك في نجوم لتأجير السيارات",
+  ],
   "WhatsApp support": ["پشتیبانی واتساپ", "دعم واتساب"],
   "Year": ["سال", "السنة"],
   "Your fleet": ["موترهای شما", "سياراتك"],

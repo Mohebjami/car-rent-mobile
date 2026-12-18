@@ -21,8 +21,8 @@ if not all(re.fullmatch("[a-zA-Z0-9.-]+", s) for s in schemes):
     raise SystemExit("Invalid Firebase URL scheme.")
 info = runner / "Info.plist"
 plist = plistlib.loads(info.read_bytes())
-urls = [item for item in plist.get("CFBundleURLTypes", []) if item.get("CFBundleURLName") != "RoadoraAuth"]
-urls.append({"CFBundleURLName": "RoadoraAuth", "CFBundleURLSchemes": schemes})
+urls = [item for item in plist.get("CFBundleURLTypes", []) if item.get("CFBundleURLName") != "NojoomRentAuth"]
+urls.append({"CFBundleURLName": "NojoomRentAuth", "CFBundleURLSchemes": schemes})
 plist["CFBundleURLTypes"] = urls
 if "GoogleService-Info.plist in Resources" not in contents:
     def insert(marker, line):

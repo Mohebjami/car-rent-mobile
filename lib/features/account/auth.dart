@@ -169,13 +169,10 @@ class _LoginState extends ConsumerState<Login> {
         child: Body(key: ValueKey(mode), [
           Row(
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: Image.asset('assets/roadora.png', width: 46, height: 46),
-              ),
+              ClipOval(child: Image.asset(appLogo, width: 64, height: 64)),
               side,
               Flexible(
-                child: Text('Roadora', style: Theme.of(c).textTheme.titleLarge),
+                child: Text(appName, style: Theme.of(c).textTheme.titleLarge),
               ),
             ],
           ),

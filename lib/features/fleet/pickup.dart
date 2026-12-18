@@ -59,11 +59,12 @@ class PickupLocationField extends StatelessWidget {
   );
 }
 
-Future<void> choosePickup(
+Future<bool> choosePickup(
   BuildContext c,
   TextEditingController controller,
-  String vehicleLocation,
-) async {
+  String vehicleLocation, {
+  bool delivery = false,
+}) async {
   FocusScope.of(c).unfocus();
   final input = controller.text.trim();
   final pin = pickupCoordinates(input);
@@ -85,10 +86,12 @@ Future<void> choosePickup(
   final result = await Navigator.of(c).push<String>(
     MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => _PickupMap(pin: pin, center: center),
+      builder: (_) => _PickupMap(pin: pin, center: center, delivery: delivery),
     ),
   );
-  if (c.mounted && result != null) controller.text = result;
+  if (!c.mounted || result == null) return false;
+  controller.text = result;
+  return true;
 }
 
 final pickupTilesProvider = Provider.autoDispose<TileProvider>(
@@ -97,7 +100,12 @@ final pickupTilesProvider = Provider.autoDispose<TileProvider>(
 
 class _PickupMap extends ConsumerStatefulWidget {
   final LatLng? pin, center;
-  const _PickupMap({required this.pin, required this.center});
+  final bool delivery;
+  const _PickupMap({
+    required this.pin,
+    required this.center,
+    required this.delivery,
+  });
 
   @override
   ConsumerState<_PickupMap> createState() => _PickupMapState();
@@ -137,7 +145,9 @@ class _PickupMapState extends ConsumerState<_PickupMap> {
         : '${point.latitude.toStringAsFixed(6)}, ${point.longitude.toStringAsFixed(6)}';
     return Scaffold(
       appBar: AppBar(
-        title: Text(c.t('Pickup location')),
+        title: Text(
+          c.t(widget.delivery ? 'Delivery destination' : 'Pickup location'),
+        ),
         actions: [
           IconButton(
             tooltip: c.t('Use my location'),

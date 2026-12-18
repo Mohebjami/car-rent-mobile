@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'strings.dart';
 export 'api.dart';
+export 'brand.dart';
 export 'strings.dart';
 
 export 'package:flutter/material.dart';
@@ -18,7 +19,7 @@ const blue = Color(0xff2456f5);
 const gap = SizedBox(height: 16);
 const small = SizedBox(height: 8);
 const side = SizedBox(width: 12);
-String date(BuildContext c, dynamic time, {bool year = false}) {
+DateTime localTime(dynamic time) {
   // The API sends both ISO instants and SQL timestamps in UTC.
   final value = time is DateTime
       ? time
@@ -27,10 +28,14 @@ String date(BuildContext c, dynamic time, {bool year = false}) {
               ? '${time}Z'
               : time,
         );
+  return value.toLocal();
+}
+
+String date(BuildContext c, dynamic time, {bool year = false}) {
   return DateFormat(
     year ? 'd MMM yyyy · HH:mm' : 'd MMM · HH:mm',
     Localizations.localeOf(c).languageCode,
-  ).format(value.toLocal());
+  ).format(localTime(time));
 }
 
 String errorText(BuildContext c, Object? error) {
@@ -360,7 +365,7 @@ class Picture extends StatelessWidget {
   const Picture(this.path, {super.key, this.height});
   @override
   Widget build(BuildContext context) => Image.network(
-    '$origin$path',
+    path.startsWith('https://') ? path : '$origin$path',
     height: height,
     width: double.infinity,
     fit: BoxFit.cover,

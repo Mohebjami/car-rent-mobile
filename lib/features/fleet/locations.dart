@@ -1,11 +1,7 @@
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
-const cities = {
-  'Kabul': LatLng(34.5553, 69.2075),
-  'Herat': LatLng(34.3529, 62.2040),
-  'Mazar-i-Sharif': LatLng(36.709, 67.11),
-};
+const cities = {'Herat': LatLng(34.3529, 62.2040)};
 
 Future<LatLng> currentLocation({
   LocationAccuracy accuracy = LocationAccuracy.high,

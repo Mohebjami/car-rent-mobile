@@ -1,5 +1,5 @@
 name: roadora
-description: Roadora car rental marketplace
+description: Nojoom rent a car car rental marketplace
 publish_to: none
 version: 1.0.0+1
 environment:
@@ -29,6 +29,8 @@ dependencies:
   adaptive_platform_ui: ^1.1.0
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
+  country_picker: ^2.0.28
+  phone_numbers_parser: ^9.2.6
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -37,7 +39,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/brands/
-    - assets/roadora.png
+    - assets/nojoom-emblem.png
   fonts:
     - family: Manrope
       fonts:

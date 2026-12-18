@@ -3,6 +3,7 @@ import '../fleet/components.dart';
 import '../fleet/domain.dart';
 import 'checkout.dart';
 import 'invoice.dart';
+import 'payment.dart';
 
 const statuses = ['pending', 'confirmed', 'active', 'completed', 'cancelled'];
 
@@ -36,7 +37,13 @@ class _TripsState extends ConsumerState<Trips> {
                         child: ChoiceChip(
                           showCheckmark: false,
                           selected: status == key,
-                          label: Text(c.t(key ?? 'All')),
+                          label: Text(
+                            c.t(
+                              key == 'pending'
+                                  ? 'Under approval'
+                                  : key ?? 'All',
+                            ),
+                          ),
                           onSelected: (_) => setState(() => status = key),
                         ),
                       ),
@@ -89,7 +96,7 @@ class TripRow extends ConsumerWidget {
                   children: [
                     Text(v.title, style: Theme.of(c).textTheme.titleMedium),
                     Text(
-                      "#${b['id']} · ${c.t(b['status'])}",
+                      "#${b['id']} · ${c.t(b['status'] == 'pending' ? 'Under approval' : b['status'])}",
                       style: TextStyle(
                         color: Theme.of(c).colorScheme.primary,
                         fontWeight: FontWeight.bold,
@@ -128,8 +135,6 @@ class TripDetails extends ConsumerStatefulWidget {
 class _TripDetailsState extends ConsumerState<TripDetails>
     with WidgetsBindingObserver {
   String get path => 'bookings/${widget.id}';
-  final review = TextEditingController();
-  int stars = 5;
   @override
   void initState() {
     super.initState();
@@ -139,7 +144,6 @@ class _TripDetailsState extends ConsumerState<TripDetails>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    review.dispose();
     super.dispose();
   }
 
@@ -162,12 +166,9 @@ class _TripDetailsState extends ConsumerState<TripDetails>
   }
 
   static const actions = {
-    'confirm': 'Accept reservation',
     'cancel': 'Cancel reservation',
-    'collect': 'Confirm cash received',
     'activate': 'Start rental',
     'complete': 'Complete rental',
-    'refund_cash': 'Confirm cash returned',
     'extend': 'Request extension',
     'approve_extension': 'Accept extension',
     'decline_extension': 'Decline extension',
@@ -201,8 +202,6 @@ class _TripDetailsState extends ConsumerState<TripDetails>
             state == 'pending' ||
             state == 'confirmed' && (owner || start.isAfter(DateTime.now()));
         final options = [
-          if (owner && state == 'pending' && (cash || paid)) 'confirm',
-          if (owner && state == 'confirmed' && cash && !paid) 'collect',
           if (owner &&
               state == 'confirmed' &&
               paid &&
@@ -214,8 +213,6 @@ class _TripDetailsState extends ConsumerState<TripDetails>
             'decline_extension',
           ],
           if (owner && state == 'active') 'complete',
-          if (owner && cash && b['deposit_status'] == 'refund_pending')
-            'refund_cash',
           if (canCancel) 'cancel',
         ];
         return Body(
@@ -236,7 +233,13 @@ class _TripDetailsState extends ConsumerState<TripDetails>
             ),
             gap,
             Text(v.title, style: Theme.of(c).textTheme.headlineSmall),
-            RowInfo('Status', state),
+            RowInfo('Status', state == 'pending' ? 'Under approval' : state),
+            if (state == 'pending')
+              Text(
+                c.t(
+                  'Your booking stays under approval until an administrator verifies payment.',
+                ),
+              ),
             RowInfo('Customer', b['customer']),
             RowInfo('Pickup', date(c, start, year: true)),
             RowInfo('Return', date(c, end, year: true)),
@@ -257,7 +260,45 @@ class _TripDetailsState extends ConsumerState<TripDetails>
                   ),
                 ),
               ),
-            RowInfo('Payment method', b['method']),
+            RowInfo(
+              'Payment method',
+              b['quote']['payment_method']?['name'] ??
+                  (cash ? 'Offline · Pay at office' : b['method']),
+            ),
+            if (!owner && state == 'pending' && !paid) ...[
+              if (cash && b['quote']['office'] != null)
+                OfficePayment(b['quote']['office']),
+              if (b['method'] == 'bank') ...[
+                Text(
+                  c.t(
+                    'Transfer the AFN total after booking. Use your booking number as the payment reference.',
+                  ),
+                ),
+                RowInfo(
+                  'Transfer amount',
+                  "${(b['quote']['total'] / 100).toStringAsFixed(2)} AFN",
+                ),
+                RowInfo('Reference', "#${b['id']}"),
+                SelectableText(b['quote']['payment_method']['instructions']),
+                if (b['quote']['payment_method']['bank_url']
+                    case final String url)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.open_in_new),
+                    label: Text(Uri.parse(url).host),
+                    onPressed: () => guard(c, () => openUrl(url)),
+                  ),
+              ],
+            ],
+            if (b['method'] == 'card' && b['quote']['usd_total'] != null)
+              RowInfo(
+                'Visa',
+                "USD ${(b['quote']['usd_total'] / 100).toStringAsFixed(2)}",
+              ),
+            if (owner && state == 'completed')
+              RowInfo(
+                b['owner_paid_at'] == null ? 'Payout due' : 'Paid to you',
+                ref.money(b['owner_share']),
+              ),
             RowInfo(
               'Payment',
               state == 'cancelled' && b['payment'] == 'unpaid'
@@ -270,7 +311,10 @@ class _TripDetailsState extends ConsumerState<TripDetails>
                   ? 'Not collected'
                   : b['deposit_status'],
             ),
-            if (!cash && !owner && !paid && state == 'pending') ...[
+            if (b['method'] == 'card' &&
+                !owner &&
+                !paid &&
+                state == 'pending') ...[
               Primary('Pay by card', () async {
                 final response = await ref.api.post('$path/checkout');
                 await openUrl(response['url']);
@@ -323,7 +367,7 @@ class _TripDetailsState extends ConsumerState<TripDetails>
                     'extend',
                     until: until.toUtc().toIso8601String(),
                     body:
-                        "${date(c, until, year: true)} · USD $charge ${c.t('Extra days · cash')}",
+                        "${date(c, until, year: true)} · AFN $charge ${c.t('Extra days · cash')}",
                   );
                 }),
                 child: Text(c.t('Request extension')),
@@ -340,40 +384,26 @@ class _TripDetailsState extends ConsumerState<TripDetails>
                 ),
               ),
             ],
-            if (!owner && state == 'completed' && !data['reviewed']) ...[
-              const Heading('Rate your trip'),
-              Wrap(
-                children: [
-                  for (var i = 1; i <= 5; i++)
-                    IconButton(
-                      tooltip: '$i / 5',
-                      onPressed: () => setState(() => stars = i),
-                      icon: Icon(
-                        i <= stars
-                            ? Icons.star_rounded
-                            : Icons.star_border_rounded,
-                        color: Colors.amber,
-                      ),
-                    ),
-                ],
-              ),
-              Field('Review', review, lines: 3, limit: 700),
-              Primary('Post review', () async {
-                if (review.text.trim().isEmpty) {
-                  throw const FormatException('Required');
-                }
-                await ref.api.post('$path/review', {
-                  'rating': stars,
-                  'body': review.text,
-                });
-                if (mounted) {
-                  ref.invalidate(
-                    resourceProvider("vehicles/${v['id']}/reviews"),
-                  );
-                  reload();
-                }
-              }),
-            ],
+            if (!owner && state == 'completed')
+              for (final target in ['owner-review', 'review'])
+                if (data[target == 'review' ? 'reviewed' : 'owner_reviewed'] !=
+                    true)
+                  ReviewForm(
+                    key: ValueKey(target),
+                    owner: target == 'owner-review',
+                    submit: (rating, body) async {
+                      await ref.api.post('$path/$target', {
+                        'rating': rating,
+                        'body': body,
+                      });
+                      if (!mounted) return;
+                      ref.invalidate(
+                        resourceProvider("vehicles/${v['id']}/reviews"),
+                      );
+                      toast(context, 'Review posted');
+                      reload();
+                    },
+                  ),
           ],
           refresh: () async {
             reload();
@@ -383,4 +413,62 @@ class _TripDetailsState extends ConsumerState<TripDetails>
       }),
     ),
   );
+}
+
+class ReviewForm extends StatefulWidget {
+  final bool owner;
+  final Future<void> Function(int rating, String body) submit;
+  const ReviewForm({super.key, required this.owner, required this.submit});
+  @override
+  State<ReviewForm> createState() => _ReviewFormState();
+}
+
+class _ReviewFormState extends State<ReviewForm>
+    with AutomaticKeepAliveClientMixin {
+  final review = TextEditingController();
+  int stars = 5;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    review.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    super.build(c);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Heading(widget.owner ? 'Rate the owner' : 'Rate your trip'),
+        Wrap(
+          children: [
+            for (var i = 1; i <= 5; i++)
+              IconButton(
+                tooltip: '$i / 5',
+                onPressed: () => setState(() => stars = i),
+                icon: Icon(
+                  i <= stars ? Icons.star_rounded : Icons.star_border_rounded,
+                  color: Colors.amber,
+                ),
+              ),
+          ],
+        ),
+        Field(
+          widget.owner ? 'Owner review' : 'Review',
+          review,
+          lines: 3,
+          limit: 700,
+        ),
+        Primary(widget.owner ? 'Post owner review' : 'Post review', () async {
+          final body = review.text.trim();
+          if (body.isEmpty) throw const FormatException('Required');
+          await widget.submit(stars, body);
+        }),
+      ],
+    );
+  }
 }
