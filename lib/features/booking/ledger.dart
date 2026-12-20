@@ -42,7 +42,7 @@ class Ledger extends ConsumerWidget {
                                   fontWeight: FontWeight.w800,
                                   fontSize: 18,
                                   color: item['amount'] < 0
-                                      ? Colors.teal
+                                      ? AppColors.successColor
                                       : Theme.of(c).colorScheme.primary,
                                 ),
                               ),

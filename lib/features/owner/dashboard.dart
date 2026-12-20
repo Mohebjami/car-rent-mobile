@@ -102,7 +102,7 @@ class Dashboard extends ConsumerWidget {
                           children: [
                             const Icon(
                               Icons.schedule_send_outlined,
-                              color: blue,
+                              color: AppColors.mainColor,
                             ),
                             side,
                             Expanded(
@@ -513,8 +513,9 @@ class _ListingState extends ConsumerState<Listing> {
                             end: 0,
                             child: IconButton.filled(
                               style: IconButton.styleFrom(
-                                backgroundColor: Colors.black54,
-                                foregroundColor: Colors.white,
+                                backgroundColor: AppColors.overlayColor
+                                    .withValues(alpha: .54),
+                                foregroundColor: AppColors.onOverlayColor,
                               ),
                               tooltip: c.t('Remove'),
                               icon: const Icon(Icons.close, size: 18),
@@ -528,7 +529,11 @@ class _ListingState extends ConsumerState<Listing> {
                             end: 0,
                             bottom: 0,
                             child: Material(
-                              color: i == 0 ? blue : Colors.black87,
+                              color: i == 0
+                                  ? AppColors.mainColor
+                                  : AppColors.overlayColor.withValues(
+                                      alpha: .87,
+                                    ),
                               child: InkWell(
                                 onTap: i == 0
                                     ? null
@@ -547,9 +552,11 @@ class _ListingState extends ConsumerState<Listing> {
                                     textAlign: TextAlign.center,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12,
-                                      color: Colors.white,
+                                      color: i == 0
+                                          ? AppColors.onMainColor
+                                          : AppColors.onOverlayColor,
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),
@@ -575,7 +582,10 @@ class _ListingState extends ConsumerState<Listing> {
           for (var i = 0; i < docs.length; i++)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.description_outlined, color: blue),
+              leading: const Icon(
+                Icons.description_outlined,
+                color: AppColors.mainColor,
+              ),
               title: Text(docs[i].name, overflow: TextOverflow.ellipsis),
               trailing: IconButton(
                 onPressed: () => setState(() => docs.removeAt(i)),

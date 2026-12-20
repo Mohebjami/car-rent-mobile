@@ -143,8 +143,8 @@ class Heart extends ConsumerWidget {
       }),
       tooltip: context.t(saved ? 'Remove from favorites' : 'Add to favorites'),
       style: IconButton.styleFrom(
-        backgroundColor: Colors.white.withValues(alpha: .95),
-        foregroundColor: saved ? const Color(0xffed3856) : Colors.black87,
+        backgroundColor: AppColors.backgroundColor.withValues(alpha: .95),
+        foregroundColor: saved ? AppColors.favoriteColor : AppColors.textColor,
         minimumSize: const Size.square(40),
       ),
       icon: Icon(
@@ -199,7 +199,7 @@ class Rating extends StatelessWidget {
   Widget build(BuildContext c) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      const Icon(Icons.star_rounded, color: Color(0xffffaa19), size: 19),
+      const Icon(Icons.star_rounded, color: AppColors.ratingColor, size: 19),
       const SizedBox(width: 2),
       Text(
         double.tryParse(v['rating'].toString())?.toStringAsFixed(1) ??
@@ -255,7 +255,7 @@ class CarCard extends ConsumerWidget {
                 bottom: 12,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: .74),
+                    color: AppColors.overlayColor.withValues(alpha: .74),
                     borderRadius: BorderRadius.circular(22),
                   ),
                   child: Padding(
@@ -268,14 +268,14 @@ class CarCard extends ConsumerWidget {
                         CircleAvatar(
                           radius: 3.5,
                           backgroundColor: available
-                              ? const Color(0xff4be5a1)
-                              : Colors.orange,
+                              ? AppColors.availableColor
+                              : AppColors.ratingColor,
                         ),
                         const SizedBox(width: 6),
                         Text(
                           c.t(available ? 'Available' : 'Unavailable'),
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: AppColors.onOverlayColor,
                             fontSize: 11,
                             fontWeight: FontWeight.bold,
                           ),

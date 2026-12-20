@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
 import 'strings.dart';
 export 'api.dart';
+export 'app_colors.dart';
 export 'brand.dart';
 export 'strings.dart';
 
@@ -17,7 +18,6 @@ export 'package:flutter/material.dart';
 export 'package:flutter_riverpod/flutter_riverpod.dart';
 export 'package:go_router/go_router.dart';
 
-const blue = Color(0xff2456f5);
 const gap = SizedBox(height: 16);
 const small = SizedBox(height: 8);
 const side = SizedBox(width: 12);

@@ -92,7 +92,7 @@ class Home extends ConsumerWidget {
                                   ListTile(
                                     leading: const Icon(
                                       Icons.my_location,
-                                      color: blue,
+                                      color: AppColors.mainColor,
                                     ),
                                     title: Text(c.t('Use nearest pickup city')),
                                     onTap: () => guard(ctx, () async {
@@ -119,7 +119,7 @@ class Home extends ConsumerWidget {
                                       trailing: place == city
                                           ? const Icon(
                                               Icons.check_circle,
-                                              color: blue,
+                                              color: AppColors.mainColor,
                                             )
                                           : null,
                                       onTap: () {
@@ -142,7 +142,7 @@ class Home extends ConsumerWidget {
                               const Icon(
                                 Icons.location_on_rounded,
                                 size: 20,
-                                color: blue,
+                                color: AppColors.mainColor,
                               ),
                               const SizedBox(width: 4),
                               Flexible(
@@ -211,8 +211,8 @@ class Home extends ConsumerWidget {
                 side,
                 IconButton.filled(
                   style: IconButton.styleFrom(
-                    backgroundColor: blue,
-                    foregroundColor: Colors.white,
+                    backgroundColor: AppColors.mainColor,
+                    foregroundColor: AppColors.onMainColor,
                     fixedSize: const Size.square(52),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
@@ -419,7 +419,7 @@ class BrandLogo extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(17),
-        color: c.dark ? const Color(0xffe6e9ef) : c.panel,
+        color: c.dark ? AppColors.lineColor : c.panel,
       ),
       child: Image.asset(
         'assets/brands/$name.png',
@@ -429,7 +429,7 @@ class BrandLogo extends StatelessWidget {
         fit: scale == null ? BoxFit.contain : BoxFit.none,
         alignment: alignment,
         errorBuilder: (c, e, s) =>
-            const Icon(Icons.directions_car, color: Colors.black),
+            const Icon(Icons.directions_car, color: AppColors.black),
       ),
     );
   }
@@ -479,21 +479,21 @@ class _OffersState extends ConsumerState<Offers> {
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  const ColoredBox(color: Color(0xff131722)),
+                  const ColoredBox(color: AppColors.overlayColor),
                   Picture(
                     index.isEven
                         ? '/fleet/1492144534655-ae79c964c9d7.jpg'
                         : '/fleet/1503376780353-7e6692767b70.jpg',
                   ),
-                  const DecoratedBox(
+                  DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: AlignmentDirectional.centerStart,
                         end: AlignmentDirectional.centerEnd,
                         colors: [
-                          Color(0xf50b142c),
-                          Color(0x9a0a132c),
-                          Color(0x120a132c),
+                          AppColors.overlayColor.withAlpha(245),
+                          AppColors.overlayColor.withAlpha(154),
+                          AppColors.overlayColor.withAlpha(18),
                         ],
                         stops: [0, .45, 1],
                       ),
@@ -511,8 +511,12 @@ class _OffersState extends ConsumerState<Offers> {
                         Text(
                           c.t(offer['title']).toUpperCase(),
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xffd0dfff),
+                          style: TextStyle(
+                            color: Color.lerp(
+                              AppColors.onOverlayColor,
+                              AppColors.mainColor,
+                              .2,
+                            ),
                             fontWeight: FontWeight.w800,
                             letterSpacing: 1.2,
                             fontSize: 10,
@@ -522,7 +526,7 @@ class _OffersState extends ConsumerState<Offers> {
                           child: Text(
                             "${offer['percent']}% ${c.t('off')}",
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: AppColors.onOverlayColor,
                               fontWeight: FontWeight.w900,
                               fontSize: 34,
                               letterSpacing: -.4,
@@ -621,12 +625,15 @@ class AdBanner extends ConsumerWidget {
       children: [
         Picture(ad['image']),
         if (hasText)
-          const DecoratedBox(
+          DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: AlignmentDirectional.centerStart,
                 end: AlignmentDirectional.centerEnd,
-                colors: [Color(0xdf07132c), Color(0x6007132c)],
+                colors: [
+                  AppColors.overlayColor.withAlpha(223),
+                  AppColors.overlayColor.withAlpha(96),
+                ],
               ),
             ),
           ),
@@ -655,7 +662,7 @@ class AdBanner extends ConsumerWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: AppColors.onOverlayColor,
                           fontSize: 23,
                           fontWeight: FontWeight.w900,
                         ),
@@ -671,7 +678,7 @@ class AdBanner extends ConsumerWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: AppColors.onOverlayColor,
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),

@@ -219,7 +219,11 @@ class _TripDetailsState extends ConsumerState<TripDetails>
         return Body(
           [
             if (widget.created && state == 'pending') ...[
-              const Icon(Icons.check_circle_rounded, color: blue, size: 54),
+              const Icon(
+                Icons.check_circle_rounded,
+                color: AppColors.mainColor,
+                size: 54,
+              ),
               small,
               Text(
                 c.t('Reservation submitted'),
@@ -460,7 +464,7 @@ class _ReviewFormState extends State<ReviewForm>
                 onPressed: () => setState(() => stars = i),
                 icon: Icon(
                   i <= stars ? Icons.star_rounded : Icons.star_border_rounded,
-                  color: Colors.amber,
+                  color: AppColors.ratingColor,
                 ),
               ),
           ],

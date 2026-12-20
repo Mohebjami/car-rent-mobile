@@ -154,6 +154,24 @@ class TestApi extends RentalApi {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Shared palette drives the light and dark rental themes', () {
+    for (final dark in [false, true]) {
+      final theme = rentalTheme(dark, 'en');
+      final ink = dark ? AppColors.darkText : AppColors.textColor;
+      final surface = dark
+          ? AppColors.darkBackground
+          : AppColors.backgroundColor;
+      expect(theme.scaffoldBackgroundColor, surface);
+      expect(theme.colorScheme.onSurface, ink);
+      expect(theme.textTheme.bodyMedium?.color, ink);
+      expect(theme.textTheme.titleLarge?.color, ink);
+      expect(theme.chipTheme.selectedColor, AppColors.mainColor);
+      final button = theme.filledButtonTheme.style!;
+      expect(button.backgroundColor!.resolve({}), AppColors.mainColor);
+      expect(button.foregroundColor!.resolve({}), AppColors.onMainColor);
+    }
+  });
+
   test(
     'Available local cars come first and back-to-back bookings are skipped',
     () {

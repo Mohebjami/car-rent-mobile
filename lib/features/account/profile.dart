@@ -355,7 +355,7 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
           contentPadding: EdgeInsets.zero,
           leading: Icon(
             identity == null ? Icons.upload_file : Icons.check_circle,
-            color: blue,
+            color: AppColors.mainColor,
           ),
           title: Text(c.t(identity?.name ?? 'ID card or passport')),
           trailing: identity == null
@@ -491,7 +491,7 @@ class _InboxState extends ConsumerState<Inbox> {
                       ListTile(
                         leading: const Icon(
                           Icons.directions_car_outlined,
-                          color: blue,
+                          color: AppColors.mainColor,
                         ),
                         title: Text(
                           result['contact'] ?? '',
@@ -598,7 +598,7 @@ class _InboxState extends ConsumerState<Inbox> {
                       if (messages)
                         IconButton(
                           tooltip: c.t('Attach document'),
-                          color: blue,
+                          color: AppColors.mainColor,
                           onPressed: sending || picking
                               ? null
                               : () => guard(c, attach),

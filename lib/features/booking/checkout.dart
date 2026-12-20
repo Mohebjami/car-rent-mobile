@@ -302,7 +302,10 @@ class _CheckoutState extends ConsumerState<Checkout> {
               else
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.pin_drop_outlined, color: blue),
+                  leading: const Icon(
+                    Icons.pin_drop_outlined,
+                    color: AppColors.mainColor,
+                  ),
                   title: Text(c.t('Delivery destination')),
                   subtitle: Text(
                     destination.text,
@@ -316,7 +319,10 @@ class _CheckoutState extends ConsumerState<Checkout> {
                 ExpansionTile(
                   key: const PageStorageKey('optionalServices'),
                   tilePadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.tune_rounded, color: blue),
+                  leading: const Icon(
+                    Icons.tune_rounded,
+                    color: AppColors.mainColor,
+                  ),
                   title: Text(c.t('Optional services')),
                   subtitle: services.isEmpty
                       ? null
@@ -390,7 +396,7 @@ class _CheckoutState extends ConsumerState<Checkout> {
                     files.containsKey(e.key)
                         ? Icons.check_circle
                         : Icons.upload_file,
-                    color: blue,
+                    color: AppColors.mainColor,
                   ),
                   title: Text(c.t(e.value)),
                   subtitle: Text(files[e.key]?.name ?? c.t('Select file')),

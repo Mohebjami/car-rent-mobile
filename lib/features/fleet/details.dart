@@ -96,7 +96,7 @@ class _DetailsState extends ConsumerState<Details> {
                             onTap: () => showDialog<void>(
                               context: c,
                               builder: (ctx) => Dialog.fullscreen(
-                                backgroundColor: Colors.black,
+                                backgroundColor: AppColors.black,
                                 child: Stack(
                                   children: [
                                     Positioned.fill(
@@ -107,13 +107,15 @@ class _DetailsState extends ConsumerState<Details> {
                                           fit: BoxFit.contain,
                                           errorBuilder: (_, _, _) => const Icon(
                                             Icons.broken_image_outlined,
-                                            color: Colors.white,
+                                            color: AppColors.onOverlayColor,
                                           ),
                                         ),
                                       ),
                                     ),
                                     const SafeArea(
-                                      child: CloseButton(color: Colors.white),
+                                      child: CloseButton(
+                                        color: AppColors.onOverlayColor,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -129,8 +131,10 @@ class _DetailsState extends ConsumerState<Details> {
                         child: IconButton.filled(
                           tooltip: c.t('Next photo'),
                           style: IconButton.styleFrom(
-                            backgroundColor: Colors.black45,
-                            foregroundColor: Colors.white,
+                            backgroundColor: AppColors.overlayColor.withValues(
+                              alpha: .45,
+                            ),
+                            foregroundColor: AppColors.onOverlayColor,
                           ),
                           onPressed: () => gallery.animateToPage(
                             (image + 1) % photos.length,
@@ -192,7 +196,7 @@ class _DetailsState extends ConsumerState<Details> {
                   children: [
                     const Icon(
                       Icons.info_outline_rounded,
-                      color: Color(0xffdb8b17),
+                      color: AppColors.ratingColor,
                     ),
                     side,
                     Expanded(
@@ -253,10 +257,10 @@ class _DetailsState extends ConsumerState<Details> {
               ),
               style: TextStyle(
                 color: available
-                    ? (c.dark ? Colors.greenAccent : Colors.green.shade800)
-                    : (c.dark
-                          ? Colors.orangeAccent
-                          : Colors.deepOrange.shade800),
+                    ? (c.dark
+                          ? AppColors.availableColor
+                          : AppColors.successColor)
+                    : (c.dark ? AppColors.ratingColor : AppColors.warningColor),
                 fontWeight: FontWeight.bold,
               ),
             ),

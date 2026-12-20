@@ -122,9 +122,11 @@ void main() {
       final bar = find.byType(NavigationBar);
       final tabs = find.byType(NavigationDestination);
       expect(tabs, findsNWidgets(5));
+      final highlight = find.byKey(const ValueKey('android-tab-highlight'));
       final first = tester.getCenter(tabs.first).dx;
       final last = tester.getCenter(tabs.last).dx;
       expect(first < last, language == 'en');
+      expect(tester.getCenter(highlight).dx, closeTo(first, .5));
       final labels = find.descendant(of: bar, matching: find.byType(Text));
       expect(labels, findsNWidgets(5));
       final baseline = tester.getCenter(labels.first).dy;
@@ -139,8 +141,20 @@ void main() {
       await tester.tap(tabs.last);
       await tester.pumpAndSettle();
       expect(tester.widget<NavigationBar>(bar).selectedIndex, 4);
+      expect(tester.getCenter(highlight).dx, closeTo(last, .5));
     });
   }
+
+  testWidgets('Android dock stays centered on a tablet', (tester) async {
+    await showTabs(tester, width: 1024);
+    final bar = find.byType(NavigationBar);
+    expect(tester.getSize(bar).width, lessThanOrEqualTo(560));
+    expect(tester.getCenter(bar).dx, closeTo(512, .5));
+    await tester.tap(find.text('Bookings'));
+    await tester.pumpAndSettle();
+    final highlight = find.byKey(const ValueKey('android-tab-highlight'));
+    expect(tester.getCenter(highlight).dx, closeTo(512, .5));
+  });
 
   testWidgets(
     'iOS 26 native tabs follow routes, deep links and screens above the shell',

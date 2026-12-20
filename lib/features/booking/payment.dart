@@ -60,7 +60,7 @@ class OfficePayment extends ConsumerWidget {
                         alignment: Alignment.topCenter,
                         child: const Icon(
                           Icons.location_on,
-                          color: blue,
+                          color: AppColors.mainColor,
                           size: 30,
                         ),
                       ),

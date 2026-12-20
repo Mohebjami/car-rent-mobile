@@ -210,10 +210,13 @@ class _PickupMapState extends ConsumerState<_PickupMap> {
                           height: 48,
                           child: const Icon(
                             Icons.location_on,
-                            color: blue,
+                            color: AppColors.mainColor,
                             size: 48,
                             shadows: [
-                              Shadow(color: Colors.white, blurRadius: 5),
+                              Shadow(
+                                color: AppColors.backgroundColor,
+                                blurRadius: 5,
+                              ),
                             ],
                           ),
                         ),

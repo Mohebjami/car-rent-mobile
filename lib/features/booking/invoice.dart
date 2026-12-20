@@ -4,13 +4,14 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../../core/api.dart';
+import '../../core/app_colors.dart';
 import '../../core/brand.dart';
 import '../fleet/domain.dart';
 
-const _accent = PdfColor.fromInt(0xff2456f5);
-const _ink = PdfColor.fromInt(0xff16213f);
-const _muted = PdfColor.fromInt(0xff64708a);
-const _paper = PdfColor.fromInt(0xfff4f6fb);
+const _accent = PdfColor.fromInt(AppArgb.mainColor);
+const _ink = PdfColor.fromInt(AppArgb.textColor);
+const _muted = PdfColor.fromInt(AppArgb.mutedColor);
+const _paper = PdfColor.fromInt(AppArgb.panelColor);
 
 String _title(String value) => value
     .replaceAll('_', ' ')
@@ -157,8 +158,11 @@ Future<Uint8List> invoiceBytes(Json b, List<Json> transactions) async {
   pw.Widget pill(String label, String value) => pw.Container(
     padding: const pw.EdgeInsets.symmetric(horizontal: 10, vertical: 7),
     decoration: pw.BoxDecoration(
-      color: PdfColors.white,
-      border: pw.Border.all(color: PdfColors.grey300, width: .5),
+      color: PdfColor.fromInt(AppArgb.backgroundColor),
+      border: pw.Border.all(
+        color: PdfColor.fromInt(AppArgb.lineColor),
+        width: .5,
+      ),
       borderRadius: pw.BorderRadius.circular(20),
     ),
     child: pw.Row(
@@ -308,7 +312,7 @@ Future<Uint8List> invoiceBytes(Json b, List<Json> transactions) async {
           },
           border: const pw.TableBorder(
             horizontalInside: pw.BorderSide(
-              color: PdfColors.grey300,
+              color: PdfColor.fromInt(AppArgb.lineColor),
               width: .4,
             ),
           ),
@@ -325,7 +329,7 @@ Future<Uint8List> invoiceBytes(Json b, List<Json> transactions) async {
                     'Description',
                     style: const pw.TextStyle(
                       fontSize: 9,
-                      color: PdfColors.white,
+                      color: PdfColor.fromInt(AppArgb.onMainColor),
                       fontWeight: pw.FontWeight.bold,
                     ),
                   ),
@@ -340,7 +344,7 @@ Future<Uint8List> invoiceBytes(Json b, List<Json> transactions) async {
                     textAlign: pw.TextAlign.right,
                     style: const pw.TextStyle(
                       fontSize: 9,
-                      color: PdfColors.white,
+                      color: PdfColor.fromInt(AppArgb.onMainColor),
                       fontWeight: pw.FontWeight.bold,
                     ),
                   ),
@@ -415,7 +419,7 @@ Future<Uint8List> invoiceBytes(Json b, List<Json> transactions) async {
             },
             border: const pw.TableBorder(
               horizontalInside: pw.BorderSide(
-                color: PdfColors.grey300,
+                color: PdfColor.fromInt(AppArgb.lineColor),
                 width: .4,
               ),
             ),
@@ -461,7 +465,10 @@ Future<Uint8List> invoiceBytes(Json b, List<Json> transactions) async {
         pw.Container(
           padding: const pw.EdgeInsets.all(12),
           decoration: pw.BoxDecoration(
-            border: pw.Border.all(color: PdfColors.grey300, width: .5),
+            border: pw.Border.all(
+              color: PdfColor.fromInt(AppArgb.lineColor),
+              width: .5,
+            ),
             borderRadius: pw.BorderRadius.circular(8),
           ),
           child: pw.Text(

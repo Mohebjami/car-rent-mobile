@@ -55,7 +55,7 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                     selected: filter == name,
                     labelStyle: TextStyle(
                       fontSize: 12,
-                      color: filter == name ? Colors.white : c.muted,
+                      color: filter == name ? AppColors.onMainColor : c.muted,
                       fontWeight: FontWeight.w700,
                     ),
                     onSelected: (_) => setState(() => filter = name),
@@ -124,25 +124,27 @@ class _Notice {
 
   (String, IconData, Color) get style {
     if (isMessage) {
-      return ('New message', Icons.forum_outlined, const Color(0xff7656da));
+      return ('New message', Icons.forum_outlined, AppColors.messageColor);
     }
     if (body.startsWith('Rental #')) {
       return (
         'Rental reminder',
         Icons.schedule_rounded,
-        const Color(0xffbd7206),
+        AppColors.warningColor,
       );
     }
     if (body.startsWith('Support replied')) {
-      return ('Customer support', Icons.headset_mic_outlined, blue);
-    }
-    if (booking == null) return ('Announcement', Icons.campaign_outlined, blue);
-    if (body.contains('cancelled') || body.contains('expired')) {
       return (
-        'Booking update',
-        Icons.event_busy_rounded,
-        const Color(0xffcf4057),
+        'Customer support',
+        Icons.headset_mic_outlined,
+        AppColors.mainColor,
       );
+    }
+    if (booking == null) {
+      return ('Announcement', Icons.campaign_outlined, AppColors.mainColor);
+    }
+    if (body.contains('cancelled') || body.contains('expired')) {
+      return ('Booking update', Icons.event_busy_rounded, AppColors.errorColor);
     }
     if (body.contains('paid') ||
         body.contains('payment') ||
@@ -151,10 +153,14 @@ class _Notice {
       return (
         'Payment',
         Icons.account_balance_wallet_outlined,
-        const Color(0xff00866a),
+        AppColors.successColor,
       );
     }
-    return ('Booking update', Icons.event_available_rounded, blue);
+    return (
+      'Booking update',
+      Icons.event_available_rounded,
+      AppColors.mainColor,
+    );
   }
 
   String description(BuildContext c) {
@@ -187,7 +193,7 @@ class _NoticeCard extends StatelessWidget {
   Widget build(BuildContext c) {
     final (title, icon, color) = notice.style;
     final destination = notice.destination;
-    final accent = c.dark ? Color.lerp(color, Colors.white, .35)! : color;
+    final accent = c.dark ? Color.lerp(color, AppColors.darkText, .35)! : color;
     return Panel(
       padding: 14,
       onTap: destination == null ? null : () => c.push(destination),

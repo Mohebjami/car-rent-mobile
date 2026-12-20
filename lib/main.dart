@@ -95,19 +95,39 @@ final router = GoRouter(
   ],
 );
 ThemeData rentalTheme(bool dark, String lang) {
-  final background = dark ? const Color(0xff0e1119) : Colors.white;
-  final color = dark ? const Color(0xff86abff) : blue;
-  final ink = dark ? Colors.white : const Color(0xff10131b);
+  final background = dark
+      ? AppColors.darkBackground
+      : AppColors.backgroundColor;
+  final color = dark
+      ? Color.lerp(AppColors.mainColor, AppColors.darkText, .46)!
+      : AppColors.mainColor;
+  final ink = dark ? AppColors.darkText : AppColors.textColor;
+  final panel = dark ? AppColors.darkPanel : AppColors.panelColor;
+  final muted = dark ? AppColors.darkMuted : AppColors.mutedColor;
+  final line = dark ? AppColors.darkLine : AppColors.lineColor;
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(15));
   final base = ThemeData(
     useMaterial3: true,
     brightness: dark ? Brightness.dark : Brightness.light,
     fontFamily: lang == 'en' ? 'Manrope' : 'Vazirmatn',
     fontFamilyFallback: const ['Vazirmatn', 'Manrope'],
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: blue,
-      brightness: dark ? Brightness.dark : Brightness.light,
-    ).copyWith(primary: color, surface: background),
+    colorScheme:
+        ColorScheme.fromSeed(
+          seedColor: AppColors.mainColor,
+          brightness: dark ? Brightness.dark : Brightness.light,
+        ).copyWith(
+          primary: color,
+          onPrimary: dark ? background : AppColors.onMainColor,
+          surface: background,
+          onSurface: ink,
+          onSurfaceVariant: muted,
+          surfaceContainer: panel,
+          outlineVariant: line,
+          shadow: AppColors.shadowColor,
+          error: dark
+              ? Color.lerp(AppColors.errorColor, AppColors.darkText, .45)
+              : AppColors.errorColor,
+        ),
   );
   TextStyle title(double size) => TextStyle(
     color: ink,
@@ -117,16 +137,18 @@ ThemeData rentalTheme(bool dark, String lang) {
   );
   return base.copyWith(
     scaffoldBackgroundColor: background,
-    textTheme: base.textTheme.copyWith(
-      titleMedium: title(17),
-      titleLarge: title(21),
-      headlineSmall: title(24),
-      headlineMedium: title(30),
-    ),
+    textTheme: base.textTheme
+        .apply(bodyColor: ink, displayColor: ink)
+        .copyWith(
+          titleMedium: title(17),
+          titleLarge: title(21),
+          headlineSmall: title(24),
+          headlineMedium: title(30),
+        ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: blue,
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.mainColor,
+        foregroundColor: AppColors.onMainColor,
         minimumSize: const Size(50, 52),
         shape: shape,
         textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
@@ -148,7 +170,7 @@ ThemeData rentalTheme(bool dark, String lang) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: dark ? const Color(0xff191d27) : const Color(0xfff4f6fa),
+      fillColor: panel,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(15),
         borderSide: BorderSide.none,
@@ -161,11 +183,11 @@ ThemeData rentalTheme(bool dark, String lang) {
     chipTheme: ChipThemeData(
       side: BorderSide.none,
       shape: const StadiumBorder(),
-      backgroundColor: dark ? const Color(0xff191d27) : const Color(0xfff4f6fa),
-      selectedColor: blue,
+      backgroundColor: panel,
+      selectedColor: AppColors.mainColor,
       labelStyle: TextStyle(color: ink, fontWeight: FontWeight.w700),
       secondaryLabelStyle: const TextStyle(
-        color: Colors.white,
+        color: AppColors.onMainColor,
         fontWeight: FontWeight.w700,
       ),
     ),

@@ -69,7 +69,7 @@ class _ChatDocumentState extends ConsumerState<ChatDocument> {
           side,
           Icon(
             pdf ? Icons.picture_as_pdf_outlined : Icons.image_outlined,
-            color: pdf ? const Color(0xffdc4355) : blue,
+            color: pdf ? AppColors.errorColor : AppColors.mainColor,
           ),
           side,
           Expanded(

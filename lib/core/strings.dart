@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'app_colors.dart';
 import 'translations.dart';
 
 extension Labels on BuildContext {
@@ -9,8 +10,8 @@ extension Labels on BuildContext {
   }
 
   bool get dark => Theme.of(this).brightness == Brightness.dark;
-  Color get muted => dark ? const Color(0xffafb7cb) : const Color(0xff636d80);
-  Color get panel => dark ? const Color(0xff191d27) : const Color(0xfff4f6fa);
-  Color get line => dark ? const Color(0xff2a3140) : const Color(0xffe7eaf0);
-  Color get ink => dark ? Colors.white : const Color(0xff10131b);
+  Color get muted => dark ? AppColors.darkMuted : AppColors.mutedColor;
+  Color get panel => dark ? AppColors.darkPanel : AppColors.panelColor;
+  Color get line => dark ? AppColors.darkLine : AppColors.lineColor;
+  Color get ink => dark ? AppColors.darkText : AppColors.textColor;
 }
