@@ -834,12 +834,14 @@ void main() {
       await tap(find.textContaining('My bank').last);
       expect(find.text('Account 123'), findsOneWidget);
       await tap(find.byType(Pick<int>));
-      await tap(find.text('HesabPay · AFN').last);
+      await tap(find.text('Card or wallet · HesabPay (AFN)').last);
       expect(
-        find.textContaining('Pay in AFN through HesabPay'),
+        find.textContaining('Choose a supported card or wallet on HesabPay'),
         findsOneWidget,
       );
       expect(find.text('Account 123'), findsNothing);
+      expect(find.text('Continue to payment'), findsOneWidget);
+      expect(find.text('Confirm reservation'), findsNothing);
       await tap(find.byType(Pick<int>));
       await tap(find.textContaining('International Visa').last);
       expect(find.text('USD 13.80'), findsOneWidget);

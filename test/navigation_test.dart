@@ -16,6 +16,8 @@ Future<GoRouter> showTabs(
   double width = 390,
   double scale = 1,
   double bottomInset = 0,
+  bool reduceMotion = false,
+  bool? dark,
 }) async {
   PlatformInfo.debugIsIOSOverride = iosVersion != null;
   PlatformInfo.debugIOSVersionOverride = iosVersion;
@@ -52,12 +54,13 @@ Future<GoRouter> showTabs(
   await tester.pumpWidget(
     MaterialApp.router(
       routerConfig: router,
-      theme: rentalTheme(language != 'en', language),
+      theme: rentalTheme(dark ?? (language != 'en'), language),
       supportedLocales: const [Locale('en'), Locale('fa'), Locale('ar')],
       locale: Locale(language),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           textScaler: TextScaler.linear(scale),
+          disableAnimations: reduceMotion,
           padding: EdgeInsets.only(bottom: bottomInset),
         ),
         child: child!,
@@ -144,6 +147,40 @@ void main() {
       expect(tester.getCenter(highlight).dx, closeTo(last, .5));
     });
   }
+
+  testWidgets('Android selection settles on the last of several quick taps', (
+    tester,
+  ) async {
+    await showTabs(tester, dark: true);
+    for (final label in ['Explore', 'Favorites', 'Bookings']) {
+      await tester.tap(find.text(label));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 65));
+    }
+    await tester.pumpAndSettle();
+    final selected = find.byKey(const ValueKey('android-tab-highlight'));
+    expect(
+      tester.getCenter(selected).dx,
+      closeTo(tester.getCenter(find.text('Bookings')).dx, .5),
+    );
+    expect(find.text('/bookings'), findsOneWidget);
+  });
+
+  testWidgets('Android reduced motion moves the lifted icon immediately', (
+    tester,
+  ) async {
+    await showTabs(tester, reduceMotion: true);
+    final selected = find.byKey(const ValueKey('android-tab-highlight'));
+    final initialHeight = tester.getSize(selected).height;
+    await tester.tap(find.text('Profile'));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      tester.getCenter(selected).dx,
+      closeTo(tester.getCenter(find.text('Profile')).dx, .5),
+    );
+    expect(tester.getRect(selected).height, closeTo(initialHeight, .5));
+  });
 
   testWidgets('Android dock stays centered on a tablet', (tester) async {
     await showTabs(tester, width: 1024);

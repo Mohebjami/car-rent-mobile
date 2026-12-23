@@ -83,7 +83,9 @@ class _DetailsState extends ConsumerState<Details> {
             ClipRRect(
               borderRadius: BorderRadius.circular(22),
               child: AspectRatio(
-                aspectRatio: MediaQuery.sizeOf(c).width > 700 ? 2.1 : 1.55,
+                aspectRatio: MediaQuery.sizeOf(c).width > 700
+                    ? 2.1
+                    : carGalleryRatio,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [

@@ -5,6 +5,7 @@ import '../../core/ui.dart';
 import '../booking/checkout.dart';
 import '../booking/trips.dart';
 import '../fleet/domain.dart';
+import 'vehicle_photo.dart';
 
 class Dashboard extends ConsumerWidget {
   const Dashboard({super.key});
@@ -235,8 +236,7 @@ class _ListingState extends ConsumerState<Listing> {
     'problems': 'Known problems (optional)',
   };
   static const rates = ['daily', 'weekly', 'monthly', 'deposit'];
-  final photos = <XFile>[];
-  final Map<String, ImageProvider> previews = {};
+  final photos = <VehiclePhoto>[];
   final docs = <XFile>[];
   static const priceLimits = {
     'daily': 1000000,
@@ -323,8 +323,8 @@ class _ListingState extends ConsumerState<Listing> {
         data.fields.add(MapEntry('features[]', feature.trim()));
       }
     }
-    for (final file in photos) {
-      data.files.add(MapEntry('images[]', await photoFile(file)));
+    for (final photo in photos) {
+      data.files.add(MapEntry('images[]', photo.upload()));
     }
     for (final file in docs) {
       data.files.add(MapEntry('documents[]', await photoFile(file)));
@@ -450,6 +450,7 @@ class _ListingState extends ConsumerState<Listing> {
                               source: ImageSource.gallery,
                               imageQuality: 88,
                               maxWidth: 2200,
+                              maxHeight: 2200,
                               requestFullMetadata: false,
                             ),
                           ]
@@ -457,20 +458,25 @@ class _ListingState extends ConsumerState<Listing> {
                             limit: remaining,
                             imageQuality: 88,
                             maxWidth: 2200,
+                            maxHeight: 2200,
                             requestFullMetadata: false,
                           );
                     for (final file in result) {
                       if (photos.length >= 8) break;
-                      if (previews.containsKey(file.path)) continue;
+                      if (photos.any(
+                        (photo) => photo.source.path == file.path,
+                      )) {
+                        continue;
+                      }
                       if (await file.length() > 5 * 1024 * 1024) {
                         throw const FormatException('File too large');
                       }
-                      final image = MemoryImage(await file.readAsBytes());
+                      final bytes = await file.readAsBytes();
+                      if (bytes.isEmpty) {
+                        throw const FormatException('File unreadable');
+                      }
                       if (!mounted) return;
-                      setState(() {
-                        previews[file.path] = image;
-                        photos.add(file);
-                      });
+                      setState(() => photos.add(VehiclePhoto(file, bytes)));
                     }
                   }),
             icon: const Icon(Icons.add_photo_alternate_outlined),
@@ -489,87 +495,15 @@ class _ListingState extends ConsumerState<Listing> {
               style: TextStyle(color: c.muted, fontSize: 12),
             ),
             small,
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (var i = 0; i < photos.length; i++)
-                  SizedBox(
-                    width: 128,
-                    height: 104,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Image(
-                            image: previews[photos[i].path]!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) =>
-                                const Icon(Icons.broken_image_outlined),
-                          ),
-                          PositionedDirectional(
-                            top: 0,
-                            end: 0,
-                            child: IconButton.filled(
-                              style: IconButton.styleFrom(
-                                backgroundColor: AppColors.overlayColor
-                                    .withValues(alpha: .54),
-                                foregroundColor: AppColors.onOverlayColor,
-                              ),
-                              tooltip: c.t('Remove'),
-                              icon: const Icon(Icons.close, size: 18),
-                              onPressed: () => setState(
-                                () => previews.remove(photos.removeAt(i).path),
-                              ),
-                            ),
-                          ),
-                          PositionedDirectional(
-                            start: 0,
-                            end: 0,
-                            bottom: 0,
-                            child: Material(
-                              color: i == 0
-                                  ? AppColors.mainColor
-                                  : AppColors.overlayColor.withValues(
-                                      alpha: .87,
-                                    ),
-                              child: InkWell(
-                                onTap: i == 0
-                                    ? null
-                                    : () => setState(
-                                        () => photos.insert(
-                                          0,
-                                          photos.removeAt(i),
-                                        ),
-                                      ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(6),
-                                  child: Text(
-                                    c.t(
-                                      i == 0 ? 'Cover photo' : 'Set as cover',
-                                    ),
-                                    textAlign: TextAlign.center,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: i == 0
-                                          ? AppColors.onMainColor
-                                          : AppColors.onOverlayColor,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            for (final (i, photo) in photos.indexed)
+              VehiclePhotoTile(
+                photo: photo,
+                cover: i == 0,
+                onRemove: () => setState(() => photos.removeAt(i)),
+                onCover: () =>
+                    setState(() => photos.insert(0, photos.removeAt(i))),
+                onChanged: (edited) => setState(() => photos[i] = edited),
+              ),
           ],
           gap,
           const Heading('Car documents'),

@@ -1,11 +1,20 @@
+import 'dart:async';
+
 import '../../core/ui.dart';
 import '../fleet/components.dart';
 import '../fleet/domain.dart';
 import 'checkout.dart';
 import 'invoice.dart';
+import 'online_payment.dart';
 import 'payment.dart';
 
-const statuses = ['pending', 'confirmed', 'active', 'completed', 'cancelled'];
+const statuses = [
+  'Under approval',
+  'confirmed',
+  'active',
+  'completed',
+  'cancelled',
+];
 
 class Trips extends ConsumerStatefulWidget {
   const Trips({super.key});
@@ -22,8 +31,10 @@ class _TripsState extends ConsumerState<Trips> {
       icon: Icons.calendar_month_outlined,
       message: 'Sign in to see your reservations',
       child: Remote('bookings', (data) {
-        final list = records(data['data'])
-            .where((b) => status == null || b['status'] == status);
+        final bookings = records(data['data']);
+        final list = bookings.where(
+          (b) => status == null || bookingStatus(b) == status,
+        );
         return Body(
           [
             ...[
@@ -31,19 +42,19 @@ class _TripsState extends ConsumerState<Trips> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    for (final key in [null, ...statuses])
+                    for (final key in [
+                      null,
+                      if (bookings.any(needsPayment) ||
+                          status == 'Payment required')
+                        'Payment required',
+                      ...statuses,
+                    ])
                       Padding(
                         padding: const EdgeInsetsDirectional.only(end: 7),
                         child: ChoiceChip(
                           showCheckmark: false,
                           selected: status == key,
-                          label: Text(
-                            c.t(
-                              key == 'pending'
-                                  ? 'Under approval'
-                                  : key ?? 'All',
-                            ),
-                          ),
+                          label: Text(c.t(key ?? 'All')),
                           onSelected: (_) => setState(() => status = key),
                         ),
                       ),
@@ -96,7 +107,7 @@ class TripRow extends ConsumerWidget {
                   children: [
                     Text(v.title, style: Theme.of(c).textTheme.titleMedium),
                     Text(
-                      "#${b['id']} · ${c.t(b['status'] == 'pending' ? 'Under approval' : b['status'])}",
+                      "#${b['id']} · ${c.t(bookingStatus(b))}",
                       style: TextStyle(
                         color: Theme.of(c).colorScheme.primary,
                         fontWeight: FontWeight.bold,
@@ -127,7 +138,13 @@ class TripRow extends ConsumerWidget {
 class TripDetails extends ConsumerStatefulWidget {
   final int id;
   final bool created;
-  const TripDetails(this.id, this.created, {super.key});
+  final bool openPayment;
+  const TripDetails(
+    this.id,
+    this.created, {
+    this.openPayment = false,
+    super.key,
+  });
   @override
   ConsumerState<TripDetails> createState() => _TripDetailsState();
 }
@@ -135,6 +152,65 @@ class TripDetails extends ConsumerStatefulWidget {
 class _TripDetailsState extends ConsumerState<TripDetails>
     with WidgetsBindingObserver {
   String get path => 'bookings/${widget.id}';
+  Timer? paymentTimer;
+  bool opening = false;
+  bool autoOpened = false;
+
+  Future<void> pay(Json booking) async {
+    if (opening || !mounted) return;
+    setState(() => opening = true);
+    try {
+      await openCheckout(ref, booking);
+    } finally {
+      if (mounted) {
+        setState(() => opening = false);
+        ref.invalidate(resourceProvider(path));
+      }
+    }
+  }
+
+  void watchCheckout(Json booking) {
+    // Browser dismissal is not proof of payment. Re-read the server state
+    // even when an in-app browser leaves the app lifecycle unchanged.
+    final waiting = needsPayment(booking);
+    final awaitingApproval =
+        isOnlinePayment(booking['method']) &&
+        booking['status'] == 'pending' &&
+        booking['payment'] == 'paid';
+    if (!waiting && !awaitingApproval) {
+      if (paymentTimer != null) {
+        paymentTimer!.cancel();
+        paymentTimer = null;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) ref.invalidate(resourceProvider('bookings'));
+        });
+      }
+      return;
+    }
+    paymentTimer ??= Timer.periodic(const Duration(seconds: 8), (timer) {
+      if (timer.tick >= 225) timer.cancel();
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          ref.read(resourceProvider(path)).isLoading) {
+        return;
+      }
+      final current = ref.read(resourceProvider(path)).value?['data'];
+      if (current?['payment'] == 'paid' && timer.tick % 4 != 0) return;
+      ref.invalidate(resourceProvider(path));
+    });
+    if (waiting &&
+        widget.openPayment &&
+        !autoOpened &&
+        paymentDeadline(booking).isAfter(DateTime.now())) {
+      autoOpened = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+          guard(context, () => pay(booking));
+        }
+      });
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -143,6 +219,7 @@ class _TripDetailsState extends ConsumerState<TripDetails>
 
   @override
   void dispose() {
+    paymentTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -195,7 +272,8 @@ class _TripDetailsState extends ConsumerState<TripDetails>
         final v = b['vehicle'] as Json;
         final state = b['status'];
         final cash = b['method'] == 'cash';
-        final hesabPay = b['method'] == 'hesabpay';
+        final online = isOnlinePayment(b['method']);
+        if (!owner) watchCheckout(b);
         final paid = b['payment'] == 'paid';
         final end = DateTime.parse(b['end']).toLocal();
         final start = DateTime.parse(b['start']).toLocal();
@@ -203,12 +281,7 @@ class _TripDetailsState extends ConsumerState<TripDetails>
             state == 'pending' ||
             state == 'confirmed' && (owner || start.isAfter(DateTime.now()));
         final options = [
-          if (owner &&
-              state == 'confirmed' &&
-              paid &&
-              start.isBefore(DateTime.now()) &&
-              end.isAfter(DateTime.now()))
-            'activate',
+          if (owner && canStartRental(b, DateTime.now())) 'activate',
           if (owner && b['extension'] != null) ...[
             'approve_extension',
             'decline_extension',
@@ -218,7 +291,17 @@ class _TripDetailsState extends ConsumerState<TripDetails>
         ];
         return Body(
           [
-            if (widget.created && state == 'pending') ...[
+            if (online && (state == 'pending' || state == 'confirmed')) ...[
+              OnlinePaymentPanel(
+                b,
+                owner: owner,
+                opening: opening,
+                pay: () => pay(b),
+                refresh: reload,
+              ),
+              gap,
+            ],
+            if (widget.created && state == 'pending' && !online) ...[
               const Icon(
                 Icons.check_circle_rounded,
                 color: AppColors.mainColor,
@@ -238,8 +321,8 @@ class _TripDetailsState extends ConsumerState<TripDetails>
             ),
             gap,
             Text(v.title, style: Theme.of(c).textTheme.headlineSmall),
-            RowInfo('Status', state == 'pending' ? 'Under approval' : state),
-            if (state == 'pending')
+            RowInfo('Status', bookingStatus(b)),
+            if (state == 'pending' && !online)
               Text(
                 c.t(
                   'Your booking stays under approval until an administrator verifies payment.',
@@ -248,23 +331,26 @@ class _TripDetailsState extends ConsumerState<TripDetails>
             RowInfo('Customer', b['customer']),
             RowInfo('Pickup', date(c, start, year: true)),
             RowInfo('Return', date(c, end, year: true)),
-            for (final key in ['pickup', 'dropoff'])
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  c.t(
-                    key == 'pickup' ? 'Pickup location' : 'Drop-off location',
+            if (owner ||
+                !online ||
+                (paid && ['confirmed', 'active', 'completed'].contains(state)))
+              for (final key in ['pickup', 'dropoff'])
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    c.t(
+                      key == 'pickup' ? 'Pickup location' : 'Drop-off location',
+                    ),
+                  ),
+                  subtitle: Text(b[key]),
+                  trailing: const Icon(Icons.map_outlined),
+                  onTap: () => guard(
+                    c,
+                    () => openUrl(
+                      'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(b[key])}',
+                    ),
                   ),
                 ),
-                subtitle: Text(b[key]),
-                trailing: const Icon(Icons.map_outlined),
-                onTap: () => guard(
-                  c,
-                  () => openUrl(
-                    'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(b[key])}',
-                  ),
-                ),
-              ),
             RowInfo(
               'Payment method',
               b['quote']['payment_method']?['name'] ??
@@ -316,23 +402,6 @@ class _TripDetailsState extends ConsumerState<TripDetails>
                   ? 'Not collected'
                   : b['deposit_status'],
             ),
-            if ((hesabPay || b['method'] == 'card') &&
-                !owner &&
-                b['payment'] == 'unpaid' &&
-                state == 'pending') ...[
-              if (hesabPay)
-                RowInfo(
-                  'HesabPay',
-                  "${(b['quote']['total'] / 100).toStringAsFixed(2)} AFN",
-                ),
-              Primary(hesabPay ? 'Pay with HesabPay' : 'Pay by card', () async {
-                final response = await ref.api.post(
-                  hesabPay ? '$path/hesabpay' : '$path/checkout',
-                );
-                await openUrl(response['url']);
-              }, icon: Icons.lock_outline),
-              gap,
-            ],
             Breakdown(
               b['quote'],
               extension: b['extension_due'],

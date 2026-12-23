@@ -4,7 +4,6 @@ import 'package:country_picker/country_picker.dart';
 import 'package:flutter/gestures.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/navigation.dart';
 import 'core/ui.dart';
@@ -19,14 +18,12 @@ import 'features/fleet/explore.dart';
 import 'features/fleet/home.dart';
 import 'features/owner/dashboard.dart';
 
-Future<void> main() async {
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  final api = RentalApi(await SharedPreferences.getInstance());
-  await initFirebase();
   runApp(
     ProviderScope(
       retry: (_, _) => null,
-      overrides: [apiProvider.overrideWithValue(api)],
+      overrides: [apiProvider.overrideWithValue(RentalApi(null))],
       child: const NojoomRent(),
     ),
   );
@@ -65,8 +62,12 @@ final router = GoRouter(
     ),
     GoRoute(
       path: '/booking/:id',
-      builder: (c, s) =>
-          TripDetails(_id(s), s.uri.queryParameters.containsKey('new')),
+      builder: (c, s) => TripDetails(
+        _id(s),
+        s.uri.queryParameters.containsKey('new'),
+        openPayment: s.extra == true,
+        key: ValueKey(_id(s)),
+      ),
     ),
     GoRoute(
       path: '/messages/:id',
@@ -205,7 +206,12 @@ class _NojoomRentState extends ConsumerState<NojoomRent> {
   @override
   void initState() {
     super.initState();
-    if (!firebaseReady) return;
+    ref.listenManual(firebaseReadyProvider, (_, next) {
+      if (next.value == true && messages == null) _listenForMessages();
+    }, fireImmediately: true);
+  }
+
+  void _listenForMessages() {
     messages = FirebaseMessaging.onMessage.listen((event) {
       ref.invalidate(resourceProvider('alerts'));
       ref.invalidate(resourceProvider('inquiries'));
@@ -214,9 +220,7 @@ class _NojoomRentState extends ConsumerState<NojoomRent> {
     opened = FirebaseMessaging.onMessageOpenedApp.listen(
       (_) => router.push('/alerts'),
     );
-    FirebaseMessaging.instance.getInitialMessage().then((msg) {
-      if (mounted && msg != null) router.push('/alerts');
-    });
+    unawaited(_openInitialMessage());
     tokens = FirebaseMessaging.instance.onTokenRefresh.listen((value) async {
       if (mounted && ref.user != null && ref.api.device != null) {
         try {
@@ -226,6 +230,15 @@ class _NojoomRentState extends ConsumerState<NojoomRent> {
         }
       }
     });
+  }
+
+  Future<void> _openInitialMessage() async {
+    try {
+      final msg = await FirebaseMessaging.instance.getInitialMessage();
+      if (mounted && msg != null) router.push('/alerts');
+    } catch (_) {
+      debugPrint('Could not read the initial notification.');
+    }
   }
 
   @override

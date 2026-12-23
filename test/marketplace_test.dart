@@ -124,6 +124,20 @@ Future<MarketplaceApi> loadApp(WidgetTester tester) async {
 }
 
 void main() {
+  test('Registration and catalog use the public versioned API', () async {
+    SharedPreferences.setMockInitialValues({});
+    final api = RentalApi(await SharedPreferences.getInstance());
+    final base = Uri.parse(api.dio.options.baseUrl);
+    expect(
+      base.resolve('register').toString(),
+      'https://api.nojoomrentacar.com/api/v1/register',
+    );
+    expect(
+      base.resolve('catalog').toString(),
+      'https://api.nojoomrentacar.com/api/v1/catalog',
+    );
+  });
+
   testWidgets(
     'Ad overlay links to a valid promotion, image-only ad stays clear',
     (tester) async {
@@ -132,7 +146,7 @@ void main() {
       expect(find.text('Friday special'), findsOneWidget);
       await tester.tap(find.text('Use DRIVE20').first);
       await tester.pumpAndSettle();
-      expect(api.prefs.getString('code'), 'DRIVE20');
+      expect(api.prefs!.getString('code'), 'DRIVE20');
       router.go('/');
       await tester.pumpAndSettle();
       await tester.pumpWidget(

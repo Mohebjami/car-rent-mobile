@@ -134,9 +134,48 @@ class Navigation extends StatelessWidget {
       _ => title,
     });
 
+    Widget buildTabs(BuildContext context, BoxConstraints bounds) {
+      final slot = bounds.maxWidth / _tabs.length;
+      return MediaQuery.withClampedTextScaling(
+        maxScaleFactor: (slot / 56).clamp(1, 1.3),
+        child: NavigationBar(
+          selectedIndex: index,
+          onDestinationSelected: (i) => _select(context, _tabs[i].path),
+          backgroundColor: Colors.transparent,
+          indicatorColor: Colors.transparent,
+          elevation: 0,
+          height: 82,
+          animationDuration: duration,
+          labelPadding: const EdgeInsets.only(top: 10),
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return theme.textTheme.labelMedium!.copyWith(
+              color: selected ? theme.colorScheme.primary : context.muted,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              fontSize: slot < 61 ? 10.5 : 11.5,
+              height: 1.35,
+              letterSpacing: rtl ? 0 : -.15,
+            );
+          }),
+          destinations: [
+            for (final (i, tab) in _tabs.indexed)
+              NavigationDestination(
+                label: label(tab.label),
+                tooltip: context.t(tab.label),
+                icon: _DockIcon(
+                  glyph: tab.android,
+                  selected: i == index,
+                  duration: duration,
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+      minimum: const EdgeInsets.fromLTRB(12, 6, 12, 2),
       child: Center(
         heightFactor: 1,
         child: ConstrainedBox(
@@ -156,56 +195,10 @@ class Navigation extends StatelessWidget {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: LayoutBuilder(
-                    builder: (context, bounds) {
-                      final slot = bounds.maxWidth / _tabs.length;
-                      return MediaQuery.withClampedTextScaling(
-                        maxScaleFactor: (slot / 56).clamp(1, 1.3),
-                        child: NavigationBar(
-                          selectedIndex: index,
-                          onDestinationSelected: (i) =>
-                              _select(context, _tabs[i].path),
-                          backgroundColor: Colors.transparent,
-                          indicatorColor: Colors.transparent,
-                          elevation: 0,
-                          height: 82,
-                          animationDuration: duration,
-                          labelPadding: const EdgeInsets.only(top: 10),
-                          labelTextStyle: WidgetStateProperty.resolveWith((
-                            states,
-                          ) {
-                            final selected = states.contains(
-                              WidgetState.selected,
-                            );
-                            return theme.textTheme.labelMedium!.copyWith(
-                              color: selected
-                                  ? theme.colorScheme.primary
-                                  : context.muted,
-                              fontWeight: selected
-                                  ? FontWeight.w800
-                                  : FontWeight.w600,
-                              fontSize: slot < 61 ? 10.5 : 11.5,
-                              height: 1.35,
-                              letterSpacing: rtl ? 0 : -.15,
-                            );
-                          }),
-                          destinations: [
-                            for (final (i, tab) in _tabs.indexed)
-                              NavigationDestination(
-                                label: label(tab.label),
-                                tooltip: context.t(tab.label),
-                                icon: _DockIcon(
-                                  glyph: tab.android,
-                                  selected: i == index,
-                                  duration: duration,
-                                ),
-                              ),
-                          ],
-                        ),
-                      );
-                    },
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: _DockSurface.inset,
                   ),
+                  child: LayoutBuilder(builder: buildTabs),
                 ),
               ],
             ),
@@ -299,6 +292,7 @@ class _DockSurface extends CustomPainter {
         alpha: context.dark ? .32 : .11,
       );
 
+  static const inset = 6.0;
   final List<double> depths;
   final Color fill, line, shadow;
 
@@ -307,32 +301,52 @@ class _DockSurface extends CustomPainter {
     final w = size.width;
     final h = size.height;
     const r = 23.0;
-    // The 6 dp horizontal inset matches the row of touch targets.
-    final slot = (w - 12) / depths.length;
+    final slot = (w - 2 * inset) / depths.length;
     final outline = Path()..moveTo(0, r);
     for (final (i, depth) in depths.indexed) {
-      final x = 6 + (i + .5) * slot;
+      final x = inset + (i + .5) * slot;
+      // Borrow space from the flat sections for the shoulders. Adjacent
+      // cutouts never overlap, even mid-transition on compact phones.
+      final half = slot / 2;
+      final span = half + (42 - half).clamp(0.0, half) * (2 * depth - 1);
       final y = 18 * depth;
+      // Soften the outer corners when the first or last button lifts.
+      final corner = r + (inset + half - 25 - r) * depth;
+      final shoulder = (24 - corner).clamp(0.0, 16.0) * .6;
       final start = i == 0;
       final end = i == depths.length - 1;
       if (start) {
-        outline.cubicTo(0, 10 - 12 * depth, 10, 0, r + (x - 25 - r) * depth, y);
+        outline.cubicTo(0, 8, corner - 5, shoulder, corner, y);
       } else {
-        outline.lineTo(x - slot / 2, 0);
-        outline.cubicTo(x - 27, 0, x - 28, 8 * depth, x - 25, y);
+        outline.lineTo(x - span, 0);
+        outline.cubicTo(
+          x - span * .72,
+          0,
+          x - 28 * depth,
+          9 * depth,
+          x - 25 * depth,
+          y,
+        );
       }
       outline.cubicTo(
-        x - 16,
+        x - 16 * depth,
         42 * depth,
-        x + 16,
+        x + 16 * depth,
         42 * depth,
-        end ? w - r + (x + 25 - w + r) * depth : x + 25,
+        end ? w - corner : x + 25 * depth,
         y,
       );
       if (end) {
-        outline.cubicTo(w - 10, 0, w, 10 - 12 * depth, w, r);
+        outline.cubicTo(w - corner + 5, shoulder, w, 8, w, r);
       } else {
-        outline.cubicTo(x + 28, 8 * depth, x + 27, 0, x + slot / 2, 0);
+        outline.cubicTo(
+          x + 28 * depth,
+          9 * depth,
+          x + span * .72,
+          0,
+          x + span,
+          0,
+        );
       }
     }
     outline

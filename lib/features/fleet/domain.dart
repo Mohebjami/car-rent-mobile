@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api.dart';
 
+const carCoverRatio = 1.94;
+const carGalleryRatio = 1.55;
+
 class RentalPeriod extends Notifier<DateTimeRange> {
   @override
   DateTimeRange build() {

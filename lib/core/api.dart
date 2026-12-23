@@ -8,12 +8,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 typedef Json = Map<String, dynamic>;
 List<Json> records(dynamic input) => (input as List? ?? []).cast<Json>();
-String get origin {
+final origin = _apiOrigin();
+
+String _apiOrigin() {
   const override = String.fromEnvironment('API_ORIGIN');
-  if (override.isNotEmpty) return override;
-  return !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-      ? 'http://10.0.2.2:8018'
-      : 'http://127.0.0.1:8018';
+  final value = override.trim().replaceFirst(RegExp(r'/+$'), '');
+  return value.isEmpty ? 'https://api.nojoomrentacar.com' : value;
 }
 
 class RentalApi {
@@ -38,7 +38,7 @@ class RentalApi {
     if (!kIsWeb) await vault.write(key: 'nojoom-rent-device', value: next);
   }
 
-  final SharedPreferences prefs;
+  final SharedPreferences? prefs;
   RentalApi(this.prefs) {
     dio.interceptors.add(
       InterceptorsWrapper(
@@ -139,27 +139,63 @@ final favoritesProvider = FutureProvider<Set<int>>((ref) async {
 });
 
 class Preferences extends Notifier<Map<String, String>> {
+  SharedPreferences? _store;
+  final _pending = <String, String>{};
+
   @override
   Map<String, String> build() {
-    final p = ref.read(apiProvider).prefs;
+    _store = ref.read(apiProvider).prefs;
+    if (_store == null) _restore();
+    return _settings(_store);
+  }
+
+  Future<void> _restore() async {
+    try {
+      final store = await SharedPreferences.getInstance();
+      if (!ref.mounted) return;
+      _store = store;
+      state = {..._settings(store), ..._pending};
+      for (final change in _pending.entries) {
+        _save(change.key, change.value);
+      }
+      _pending.clear();
+    } catch (error) {
+      debugPrint('Could not load preferences: ${error.runtimeType}');
+    }
+  }
+
+  Map<String, String> _settings(SharedPreferences? store) {
     final device =
         WidgetsBinding.instance.platformDispatcher.locale.languageCode;
-    final lang =
-        p.getString('lang') ??
-        (const ['fa', 'ar'].contains(device) ? device : 'en');
+    final lang = store?.get('lang');
     return {
-      'lang': lang,
+      'lang': lang is String && const ['en', 'fa', 'ar'].contains(lang)
+          ? lang
+          : const ['fa', 'ar'].contains(device)
+          ? device
+          : 'en',
       for (final k in ['theme', 'currency', 'city', 'code'])
-        if (p.getString(k) != null &&
-            (k != 'currency' ||
-                const ['AFN', 'USD', 'EUR'].contains(p.getString(k))))
-          k: p.getString(k)!,
+        if (store?.get(k) case final String value)
+          if (k != 'currency' || const ['AFN', 'USD', 'EUR'].contains(value))
+            k: value,
     };
   }
 
   void set(String k, String v) {
     state = {...state, k: v};
-    ref.read(apiProvider).prefs.setString(k, v);
+    if (_store == null) {
+      _pending[k] = v;
+    } else {
+      _save(k, v);
+    }
+  }
+
+  Future<void> _save(String key, String value) async {
+    try {
+      await _store!.setString(key, value);
+    } catch (error) {
+      debugPrint('Could not save preference: ${error.runtimeType}');
+    }
   }
 }
 

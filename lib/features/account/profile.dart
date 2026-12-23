@@ -18,6 +18,7 @@ class Profile extends ConsumerWidget {
   @override
   Widget build(BuildContext c, WidgetRef ref) {
     final auth = ref.watch(accountProvider);
+    final firebaseReady = ref.watch(firebaseReadyProvider).value == true;
     final user = auth.value;
     final settings = ref.watch(preferencesProvider);
     final data = ref.watch(catalogProvider).value;

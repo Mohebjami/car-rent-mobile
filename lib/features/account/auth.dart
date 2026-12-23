@@ -9,12 +9,17 @@ import 'package:google_sign_in/google_sign_in.dart';
 import '../../core/ui.dart';
 import 'phone_field.dart';
 
-bool get firebaseReady => !kIsWeb && Firebase.apps.isNotEmpty;
-Future<void> initFirebase() async {
-  if (kIsWeb || !const bool.fromEnvironment('FIREBASE_ENABLED')) return;
-  await Firebase.initializeApp();
-  await GoogleSignIn.instance.initialize();
-}
+final firebaseReadyProvider = FutureProvider<bool>((ref) async {
+  if (kIsWeb || !const bool.fromEnvironment('FIREBASE_ENABLED')) return false;
+  try {
+    await Firebase.initializeApp();
+    await GoogleSignIn.instance.initialize();
+    return true;
+  } catch (error) {
+    debugPrint('Firebase unavailable at startup: ${error.runtimeType}');
+    return false;
+  }
+});
 
 Future<void> registerNotifications(RentalApi api) async {
   final messaging = FirebaseMessaging.instance;
@@ -147,7 +152,8 @@ class _LoginState extends ConsumerState<Login> {
   @override
   Widget build(BuildContext c) {
     final external =
-        firebaseReady && ref.watch(catalogProvider).value?['firebase'] == true;
+        ref.watch(firebaseReadyProvider).value == true &&
+        ref.watch(catalogProvider).value?['firebase'] == true;
     return Scaffold(
       appBar: AppBar(
         actions: [

@@ -8,6 +8,7 @@ import '../fleet/components.dart';
 import '../fleet/domain.dart';
 import '../fleet/pickup.dart';
 import '../fleet/locations.dart';
+import 'online_payment.dart';
 import 'payment.dart';
 
 const extraLabels = {'driver': 'Driver', 'delivery': 'Delivery'};
@@ -259,7 +260,10 @@ class _CheckoutState extends ConsumerState<Checkout> {
     ref.invalidate(resourceProvider('bookings'));
     ref.invalidate(catalogProvider);
     ref.read(preferencesProvider.notifier).set('code', '');
-    context.go("/booking/${booking['id']}?new=1");
+    context.go(
+      "/booking/${booking['id']}?new=1",
+      extra: isOnlinePayment(method),
+    );
   }
 
   @override
@@ -421,7 +425,7 @@ class _CheckoutState extends ConsumerState<Checkout> {
                   0: 'Offline · Pay at office',
                   for (final m in methods)
                     m['id']: m['type'] == 'hesabpay'
-                        ? 'HesabPay · AFN'
+                        ? 'Card or wallet · HesabPay (AFN)'
                         : m['type'] == 'card' &&
                               m['name'] == 'International Visa'
                         ? 'International Visa'
@@ -433,10 +437,20 @@ class _CheckoutState extends ConsumerState<Checkout> {
               if (method == 'cash' && office != null) OfficePayment(office),
               if (selected?['instructions'] != null)
                 SelectableText(selected!['instructions']),
-              if (method == 'hesabpay')
-                Text(
-                  c.t(
-                    'Pay in AFN through HesabPay after submitting your booking.',
+              if (isOnlinePayment(method))
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.credit_card_rounded,
+                    color: Theme.of(c).colorScheme.primary,
+                  ),
+                  title: Text(c.t('Secure card payment')),
+                  subtitle: Text(
+                    c.t(
+                      method == 'hesabpay'
+                          ? 'Choose a supported card or wallet on HesabPay. Enter card details only on its secure payment page.'
+                          : 'Enter your card details on the secure Stripe payment page.',
+                    ),
                   ),
                 ),
               if (method == 'bank')
@@ -484,21 +498,17 @@ class _CheckoutState extends ConsumerState<Checkout> {
                   return Column(
                     children: [
                       Breakdown(state.data!),
-                      if (method == 'card') ...[
+                      if (method == 'card')
                         RowInfo(
                           'Visa',
                           "USD ${(state.data!['usd_total'] / 100).toStringAsFixed(2)}",
                         ),
-                        Text(
-                          c.t(
-                            'Cancel before pickup for a full refund. Card reservations require payment within 30 minutes.',
-                          ),
-                        ),
-                      ],
                       gap,
                       Text(
                         c.t(
-                          'Your booking stays under approval until an administrator verifies payment.',
+                          isOnlinePayment(method)
+                              ? 'Pay within 30 minutes and before your start time. Pickup requires verified payment and admin approval.'
+                              : 'Your booking stays under approval until an administrator verifies payment.',
                         ),
                       ),
                       const RentalTerms(),
@@ -514,10 +524,15 @@ class _CheckoutState extends ConsumerState<Checkout> {
                       ),
                       gap,
                       Primary(
-                        'Confirm reservation',
+                        isOnlinePayment(method)
+                            ? 'Continue to payment'
+                            : 'Confirm reservation',
                         method == null
                             ? null
                             : () => submit(state.data!, method),
+                        icon: isOnlinePayment(method)
+                            ? Icons.lock_outline
+                            : null,
                       ),
                     ],
                   );

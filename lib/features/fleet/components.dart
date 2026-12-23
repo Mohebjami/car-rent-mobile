@@ -248,7 +248,10 @@ class CarCard extends ConsumerWidget {
         children: [
           Stack(
             children: [
-              AspectRatio(aspectRatio: 1.94, child: Picture(v['images'].first)),
+              AspectRatio(
+                aspectRatio: carCoverRatio,
+                child: Picture(v['images'].first),
+              ),
               PositionedDirectional(end: 8, top: 8, child: Heart(v['id'])),
               PositionedDirectional(
                 start: 12,
