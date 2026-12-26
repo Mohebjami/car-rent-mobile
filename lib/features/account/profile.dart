@@ -9,9 +9,11 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/ui.dart';
 import '../booking/checkout.dart';
 import '../booking/payment.dart';
+import 'alert_monitor.dart';
 import 'auth.dart';
 import 'chat_document.dart';
 import 'phone_field.dart';
+import 'verification_badge.dart';
 
 class Profile extends ConsumerWidget {
   const Profile({super.key});
@@ -22,10 +24,19 @@ class Profile extends ConsumerWidget {
     final user = auth.value;
     final settings = ref.watch(preferencesProvider);
     final data = ref.watch(catalogProvider).value;
-    Widget option(String title, IconData icon, VoidCallback tap) => ListTile(
+    Widget option(
+      String title,
+      IconData icon,
+      VoidCallback tap, {
+      int unread = 0,
+    }) => ListTile(
       contentPadding: EdgeInsets.zero,
       onTap: tap,
-      leading: Icon(icon, color: Theme.of(c).colorScheme.primary),
+      leading: Badge.count(
+        count: unread,
+        isLabelVisible: unread > 0,
+        child: Icon(icon, color: Theme.of(c).colorScheme.primary),
+      ),
       title: Text(c.t(title)),
       trailing: const Icon(Icons.chevron_right, size: 20),
     );
@@ -101,9 +112,22 @@ class Profile extends ConsumerWidget {
                     ],
                   ),
                   gap,
-                  Text(
-                    user['name']?.toString() ?? '',
-                    style: Theme.of(c).textTheme.titleLarge,
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        user['name']?.toString() ?? '',
+                        style: Theme.of(c).textTheme.titleLarge?.copyWith(
+                          fontFamily: Theme.of(c)
+                              .textTheme
+                              .bodyMedium
+                              ?.fontFamily,
+                        ),
+                      ),
+                      if (user['role'] == 'owner') VerificationBadge(user),
+                    ],
                   ),
                   small,
                   if (user['email'] != null)
@@ -120,65 +144,6 @@ class Profile extends ConsumerWidget {
               ),
             ),
             small,
-            if (user['role'] == 'owner') ...[
-              Panel(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      c.t('Verification documents'),
-                      style: Theme.of(c).textTheme.titleMedium,
-                    ),
-                    small,
-                    Text(
-                      c.t(
-                        user['identity_uploaded'] == true
-                            ? 'ID / Passport uploaded'
-                            : 'Upload your ID card or passport scan before listing a car.',
-                      ),
-                    ),
-                    Text(
-                      user['phone'] != null
-                          ? "${c.t('Phone number')}: ${user['phone']}"
-                          : c.t('Add a phone number before listing a car.'),
-                    ),
-                    small,
-                    if (user['phone'] == null)
-                      OutlinedButton.icon(
-                        onPressed: () => c.push('/edit'),
-                        icon: const Icon(Icons.phone_outlined),
-                        label: Text(c.t('Add phone number')),
-                      )
-                    else
-                      OutlinedButton.icon(
-                        onPressed: () => guard(c, () async {
-                          final file = await pickDocument();
-                          if (file == null) return;
-                          await ref
-                              .read(accountProvider.notifier)
-                              .updateProfile(
-                                'identity',
-                                FormData.fromMap({
-                                  'phone': user['phone'].toString(),
-                                  'identity': await photoFile(file),
-                                }),
-                              );
-                          if (c.mounted) toast(c, 'Identity document uploaded');
-                        }),
-                        icon: const Icon(Icons.upload_file),
-                        label: Text(
-                          c.t(
-                            user['identity_uploaded'] == true
-                                ? 'Replace ID / Passport'
-                                : 'Upload ID / Passport',
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              small,
-            ],
             if (user['role'] != 'admin')
               option(
                 user['role'] == 'owner' ? 'Owner dashboard' : 'List your cars',
@@ -199,6 +164,7 @@ class Profile extends ConsumerWidget {
               'Notifications',
               Icons.notifications_none_rounded,
               () => c.push('/alerts'),
+              unread: ref.watch(unreadAlertsProvider),
             ),
             if (firebaseReady && data?['firebase'] == true)
               option(
@@ -241,8 +207,10 @@ class Profile extends ConsumerWidget {
           if (data?['currencies'] != null)
             Panel(
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: Text(
@@ -260,6 +228,7 @@ class Profile extends ConsumerWidget {
                   for (final code in ['USD', 'EUR'])
                     if (data!['currencies'][code] != null)
                       RowInfo('1 $code', "${data['currencies'][code]} AFN"),
+                  SizedBox(height: 6),
                   Text(
                     data?['rates_updated_at'] == null
                         ? c.t('Example rates')
@@ -348,7 +317,8 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
             : null,
       ),
       PhoneField(phone),
-      if (widget.business) ...[
+      if (widget.business ||
+          ref.watch(accountProvider).value?['role'] == 'owner') ...[
         const Heading('Identity document'),
         Text(c.t('Upload your ID card or passport scan (JPG, PNG, or PDF).')),
         small,
@@ -358,7 +328,16 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
             identity == null ? Icons.upload_file : Icons.check_circle,
             color: AppColors.mainColor,
           ),
-          title: Text(c.t(identity?.name ?? 'ID card or passport')),
+          title: Text(
+            c.t(
+              identity?.name ??
+                  (widget.business
+                      ? 'ID card or passport'
+                      : ref.user?['identity_uploaded'] == true
+                      ? 'Replace ID / Passport'
+                      : 'Upload ID / Passport'),
+            ),
+          ),
           trailing: identity == null
               ? null
               : IconButton(
@@ -379,11 +358,16 @@ class _AccountFormState extends ConsumerState<_AccountForm> {
         await ref
             .read(accountProvider.notifier)
             .updateProfile(
-              widget.business ? 'business' : 'profile',
               widget.business
+                  ? 'business'
+                  : identity != null
+                  ? 'identity'
+                  : 'profile',
+              identity != null
                   ? FormData.fromMap({
                       if (name.text.trim().isNotEmpty)
-                        'business': name.text.trim(),
+                        (widget.business ? 'business' : 'name'): name.text
+                            .trim(),
                       'phone': phone.text,
                       'identity': await photoFile(identity!),
                     })
@@ -454,13 +438,11 @@ class _InboxState extends ConsumerState<Inbox> {
   @override
   void initState() {
     super.initState();
-    if (widget.path.endsWith('messages')) {
-      timer = Timer.periodic(const Duration(seconds: 8), (_) {
-        if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-          ref.invalidate(resourceProvider(widget.path));
-        }
-      });
-    }
+    timer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        ref.invalidate(resourceProvider(widget.path));
+      }
+    });
   }
 
   @override
@@ -485,7 +467,15 @@ class _InboxState extends ConsumerState<Inbox> {
             Expanded(
               child: Remote(widget.path, (result) {
                 var list = records(result['data']);
-                if (messages) list = list.reversed.toList();
+                if (messages) {
+                  list = list.reversed.toList();
+                } else if (!inquiry) {
+                  list.sort(
+                    (a, b) => (a['id'] as num? ?? 0).compareTo(
+                      b['id'] as num? ?? 0,
+                    ),
+                  );
+                }
                 return Column(
                   children: [
                     if (inquiry)
@@ -521,15 +511,19 @@ class _InboxState extends ConsumerState<Inbox> {
                             for (final row in list) ...[
                               Align(
                                 alignment:
-                                    messages &&
+                                    !messages ||
                                         row['user_id'] == ref.user?['id']
                                     ? AlignmentDirectional.centerEnd
                                     : AlignmentDirectional.centerStart,
                                 child: Container(
+                                  constraints: BoxConstraints(
+                                    maxWidth:
+                                        MediaQuery.sizeOf(c).width * 0.78,
+                                  ),
                                   padding: const EdgeInsets.all(14),
                                   decoration: BoxDecoration(
                                     color:
-                                        messages &&
+                                        !messages ||
                                             row['user_id'] == ref.user?['id']
                                         ? Theme.of(c).colorScheme.primary
                                               .withValues(alpha: .12)
@@ -560,14 +554,45 @@ class _InboxState extends ConsumerState<Inbox> {
                                           color: c.muted,
                                         ),
                                       ),
-                                      if (row['reply'] != null) ...[
-                                        const Divider(),
-                                        Text(row['reply']),
-                                      ],
                                     ],
                                   ),
                                 ),
                               ),
+                              if (!messages && row['reply'] != null) ...[
+                                small,
+                                Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: Container(
+                                    constraints: BoxConstraints(
+                                      maxWidth:
+                                          MediaQuery.sizeOf(c).width * 0.78,
+                                    ),
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: c.panel,
+                                      borderRadius: BorderRadius.circular(17),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          c.t('Support'),
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: Theme.of(
+                                              c,
+                                            ).colorScheme.primary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text('${row['reply']}'),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
                               small,
                             ],
                           ],

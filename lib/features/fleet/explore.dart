@@ -1,6 +1,7 @@
 import '../../core/ui.dart';
 import 'components.dart';
 import 'domain.dart';
+import 'filters.dart';
 
 class BrowseState extends Notifier<Json> {
   @override
@@ -68,7 +69,6 @@ class _ExploreState extends ConsumerState<Explore> {
 
   Future<void> filters() async {
     FocusScope.of(context).unfocus();
-    final temp = Json.of(filter);
     final selected = await showModalBottomSheet<Json>(
       context: context,
       isScrollControlled: true,
@@ -76,97 +76,14 @@ class _ExploreState extends ConsumerState<Explore> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (c) => FractionallySizedBox(
-        heightFactor: .89,
-        child: Remote('catalog', (data) {
-          final fleet = records(data['vehicles']);
-          final max = fleet.fold<double>(
-            10000,
-            (m, v) => m > v['daily'] ? m : (v['daily'] as num).toDouble(),
-          );
-          for (final key in [
-            'brand',
-            'model',
-            'location',
-            'transmission',
-            'fuel',
-          ]) {
-            if (!fleet.any((v) => v[key] == temp[key])) temp.remove(key);
-          }
-          for (final key in ['min', 'max']) {
-            if ((temp[key] ?? 0) > max) temp.remove(key);
-          }
-          return StatefulBuilder(
-            builder: (ctx, change) {
-              final range = RangeValues(
-                (temp['min'] ?? 0).toDouble(),
-                (temp['max'] ?? max).toDouble(),
-              );
-              return Body([
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        c.t('Filters'),
-                        style: Theme.of(c).textTheme.titleLarge,
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, <String, dynamic>{}),
-                      child: Text(c.t('Reset filters')),
-                    ),
-                  ],
-                ),
-                small,
-                RowInfo(
-                  'Daily price',
-                  '${ref.money(range.start)} – ${ref.money(range.end)}',
-                ),
-                RangeSlider(
-                  min: 0,
-                  max: max,
-                  divisions: 100,
-                  values: range,
-                  onChanged: (r) => change(() {
-                    temp['min'] = r.start == 0 ? null : r.start.round();
-                    temp['max'] = r.end == max ? null : r.end.round();
-                  }),
-                ),
-                for (final pair in {
-                  'brand': 'Brand',
-                  'model': 'Model',
-                  'location': 'Location',
-                  'transmission': 'Transmission',
-                  'fuel': 'Fuel',
-                }.entries)
-                  Pick<String>(
-                    pair.value,
-                    temp[pair.key],
-                    {
-                      for (final v in fleet)
-                        if (pair.key != 'model' ||
-                            temp['brand'] == null ||
-                            v['brand'] == temp['brand'])
-                          v[pair.key]: v[pair.key],
-                    },
-                    (value) => change(() {
-                      temp[pair.key] = value;
-                      if (pair.key == 'brand') temp.remove('model');
-                    }),
-                    any: true,
-                  ),
-                Pick<bool>(
-                  'Availability',
-                  temp['available'],
-                  const {true: 'Available', false: 'Unavailable'},
-                  (v) => change(() => temp['available'] = v),
-                  any: true,
-                ),
-                Primary('Show cars', () async => Navigator.pop(ctx, temp)),
-              ]);
-            },
-          );
-        }),
+      constraints: const BoxConstraints(maxWidth: 600),
+      builder: (c) => Remote(
+        'catalog',
+        (data) => FleetFilters(
+          fleet: records(data['vehicles']),
+          initial: filter,
+          search: text.text,
+        ),
       ),
     );
     if (selected != null && mounted) {

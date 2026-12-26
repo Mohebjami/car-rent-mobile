@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import '../../core/ui.dart';
+import '../account/alert_monitor.dart';
 import 'components.dart';
 import 'domain.dart';
 import 'locations.dart';
@@ -11,6 +12,7 @@ class Home extends ConsumerWidget {
   Widget build(BuildContext c, WidgetRef ref) {
     final city = ref.watch(preferencesProvider)['city'] ?? 'Herat';
     final user = ref.watch(accountProvider).value;
+    final unread = ref.watch(unreadAlertsProvider);
     final range = ref.watch(periodProvider);
     return SafeArea(
       bottom: false,
@@ -174,7 +176,14 @@ class Home extends ConsumerWidget {
                       c.push('/alerts');
                     }
                   },
-                  icon: const Icon(Icons.notifications_none_rounded, size: 25),
+                  icon: Badge.count(
+                    count: unread,
+                    isLabelVisible: unread > 0,
+                    child: const Icon(
+                      Icons.notifications_none_rounded,
+                      size: 25,
+                    ),
+                  ),
                 ),
               ],
             ),

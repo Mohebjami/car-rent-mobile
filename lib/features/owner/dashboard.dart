@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/ui.dart';
+import '../account/verification_badge.dart';
 import '../booking/checkout.dart';
 import '../booking/trips.dart';
 import '../fleet/domain.dart';
@@ -53,13 +54,11 @@ class Dashboard extends ConsumerWidget {
                 style: Theme.of(c).textTheme.headlineSmall,
               ),
               small,
-              Text(
-                c.t(
-                  user?['verified'] == true
-                      ? 'Verified'
-                      : 'Awaiting business verification',
+              if (user != null)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: VerificationBadge(user),
                 ),
-              ),
               gap,
               Panel(
                 child: Column(

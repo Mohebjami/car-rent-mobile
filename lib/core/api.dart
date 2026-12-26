@@ -29,11 +29,13 @@ class RentalApi {
   String? token;
   String? device;
   Future<void> rememberDevice(String next) async {
+    final session = token;
     final previous = device;
     await post('devices', {
       'token': next,
       if (previous != null && previous != next) 'previous': previous,
     });
+    if (token != session) return;
     device = next;
     if (!kIsWeb) await vault.write(key: 'nojoom-rent-device', value: next);
   }
@@ -130,7 +132,8 @@ final resourceProvider = FutureProvider.autoDispose.family<Json, String>((
   ref,
   path,
 ) {
-  ref.watch(accountProvider);
+  final account = ref.watch(accountProvider);
+  if (path == 'alerts' && account.value == null) return {'data': <Json>[]};
   return ref.watch(apiProvider).get(path);
 });
 final favoritesProvider = FutureProvider<Set<int>>((ref) async {

@@ -588,6 +588,24 @@ const translations = <String, List<String>>{
   ],
   "Use nearest pickup city": ["نزدیک‌ترین شهر تحویل", "أقرب مدينة للاستلام"],
   "Verification code": ["کد تأیید", "رمز التحقق"],
+  "Pending": ["در انتظار", "قيد الانتظار"],
+  "Reject": ["رد شده", "مرفوض"],
+  "Un Verified": ["تأیید نشده", "غير موثّق"],
+  "Your owner account has been verified.": [
+    "حساب مالک شما تأیید شد.",
+    "تم توثيق حساب المالك الخاص بك.",
+  ],
+  "Your verification was rejected. Upload a new ID or passport in Edit profile.":
+      [
+        "درخواست تأیید هویت شما رد شد. در ویرایش پروفایل تذکره یا پاسپورت جدید بارگذاری کنید.",
+        "رُفض طلب التحقق. ارفع هوية أو جواز سفر جديداً في تعديل الملف الشخصي.",
+      ],
+  "Your owner verification has been revoked.": [
+    "تأیید حساب مالک شما لغو شد.",
+    "أُلغي توثيق حساب المالك الخاص بك.",
+  ],
+  "View": ["مشاهده", "عرض"],
+  "Verification": ["تأیید هویت", "التحقق"],
   "Verified": ["تأیید شده", "موثّق"],
   "Verify": ["تأیید", "تحقق"],
   "Weekly": ["هفته‌وار", "أسبوعي"],

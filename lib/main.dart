@@ -7,6 +7,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/navigation.dart';
 import 'core/ui.dart';
+import 'features/account/alert_monitor.dart';
 import 'features/account/auth.dart';
 import 'features/account/profile.dart';
 import 'features/account/notifications.dart';
@@ -195,6 +196,14 @@ ThemeData rentalTheme(bool dark, String lang) {
   );
 }
 
+final _pushAccount = Provider<int?>((ref) {
+  if (ref.watch(firebaseReadyProvider).value != true ||
+      ref.watch(catalogProvider).value?['firebase'] != true) {
+    return null;
+  }
+  return ref.watch(accountProvider).value?['id'] as int?;
+});
+
 class NojoomRent extends ConsumerStatefulWidget {
   const NojoomRent({super.key});
   @override
@@ -206,6 +215,15 @@ class _NojoomRentState extends ConsumerState<NojoomRent> {
   @override
   void initState() {
     super.initState();
+    ref.listenManual(_pushAccount, (_, id) {
+      if (id != null) {
+        unawaited(
+          registerNotifications(ref.api).catchError((Object error) {
+            debugPrint('Push registration unavailable: ${error.runtimeType}');
+          }),
+        );
+      }
+    }, fireImmediately: true);
     ref.listenManual(firebaseReadyProvider, (_, next) {
       if (next.value == true && messages == null) _listenForMessages();
     }, fireImmediately: true);
@@ -213,13 +231,12 @@ class _NojoomRentState extends ConsumerState<NojoomRent> {
 
   void _listenForMessages() {
     messages = FirebaseMessaging.onMessage.listen((event) {
+      if (!mounted || ref.user == null) return;
       ref.invalidate(resourceProvider('alerts'));
       ref.invalidate(resourceProvider('inquiries'));
       ref.invalidate(resourceProvider('bookings'));
     });
-    opened = FirebaseMessaging.onMessageOpenedApp.listen(
-      (_) => router.push('/alerts'),
-    );
+    opened = FirebaseMessaging.onMessageOpenedApp.listen((_) => _openAlerts());
     unawaited(_openInitialMessage());
     tokens = FirebaseMessaging.instance.onTokenRefresh.listen((value) async {
       if (mounted && ref.user != null && ref.api.device != null) {
@@ -232,10 +249,16 @@ class _NojoomRentState extends ConsumerState<NojoomRent> {
     });
   }
 
+  void _openAlerts() {
+    if (!mounted) return;
+    ref.invalidate(resourceProvider('alerts'));
+    if (router.state.uri.path != '/alerts') router.push('/alerts');
+  }
+
   Future<void> _openInitialMessage() async {
     try {
       final msg = await FirebaseMessaging.instance.getInitialMessage();
-      if (mounted && msg != null) router.push('/alerts');
+      if (msg != null) _openAlerts();
     } catch (_) {
       debugPrint('Could not read the initial notification.');
     }
@@ -257,6 +280,7 @@ class _NojoomRentState extends ConsumerState<NojoomRent> {
       debugShowCheckedModeBanner: false,
       title: appName,
       routerConfig: router,
+      builder: (_, child) => AlertMonitor(router: router, child: child!),
       scrollBehavior: const MaterialScrollBehavior().copyWith(
         dragDevices: {
           ...const MaterialScrollBehavior().dragDevices,

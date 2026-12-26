@@ -1,6 +1,8 @@
 import 'package:intl/intl.dart' show DateFormat;
 
 import '../../core/ui.dart';
+import 'alert_monitor.dart';
+import 'notice.dart';
 
 class NotificationsPage extends ConsumerStatefulWidget {
   const NotificationsPage({super.key});
@@ -10,6 +12,16 @@ class NotificationsPage extends ConsumerStatefulWidget {
 
 class _NotificationsPageState extends ConsumerState<NotificationsPage> {
   String filter = 'All';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ref.user == null) return;
+      final alerts = resourceProvider('alerts');
+      if (!ref.read(alerts).isLoading) ref.invalidate(alerts);
+    });
+  }
 
   @override
   Widget build(BuildContext c) => Scaffold(
@@ -25,8 +37,19 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
     ),
     body: SignInGate(
       child: Remote('alerts', (data) {
-        final notices = records(data['data'])
-            .map(_Notice.new)
+        final rows = records(data['data']);
+        final latest = rows.firstOrNull?['id'] as int?;
+        if (latest != null &&
+            filter == 'All' &&
+            ModalRoute.isCurrentOf(c) == true) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && ModalRoute.isCurrentOf(c) == true) {
+              markAlertsSeen(ref, latest);
+            }
+          });
+        }
+        final notices = rows
+            .map(Notice.new)
             .where((item) => filter == 'All' || item.group == filter)
             .toList();
         final today = DateUtils.dateOnly(DateTime.now());
@@ -92,101 +115,8 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
   );
 }
 
-class _Notice {
-  final String body;
-  final DateTime time;
-  final String? inquiry;
-  _Notice(Json row)
-    : body = row['body'],
-      time = localTime(row['created_at']),
-      inquiry = row['inquiry'];
-
-  late final booking = RegExp(
-    r'^(?:Booking|Rental|Reservation|New message on booking|Owner payment recorded for booking|Refund processed for) #(\d+)',
-  ).firstMatch(body)?.group(1);
-  late final isMessage =
-      inquiry != null || body.startsWith('New message on booking');
-  late final group = isMessage
-      ? 'Messages'
-      : booking != null
-      ? 'Bookings'
-      : 'Updates';
-
-  String? get destination {
-    if (inquiry != null) return '/inquiries/$inquiry';
-    if (booking != null) {
-      return isMessage ? '/messages/$booking' : '/booking/$booking';
-    }
-    if (body.startsWith('Support replied to ticket')) return '/support';
-    if (body.startsWith('Your listing #')) return '/owner';
-    return null;
-  }
-
-  (String, IconData, Color) get style {
-    if (isMessage) {
-      return ('New message', Icons.forum_outlined, AppColors.messageColor);
-    }
-    if (body.startsWith('Rental #')) {
-      return (
-        'Rental reminder',
-        Icons.schedule_rounded,
-        AppColors.warningColor,
-      );
-    }
-    if (body.startsWith('Support replied')) {
-      return (
-        'Customer support',
-        Icons.headset_mic_outlined,
-        AppColors.mainColor,
-      );
-    }
-    if (booking == null) {
-      return ('Announcement', Icons.campaign_outlined, AppColors.mainColor);
-    }
-    if (body.contains('cancelled') || body.contains('expired')) {
-      return ('Booking update', Icons.event_busy_rounded, AppColors.errorColor);
-    }
-    if (body.contains('paid') ||
-        body.contains('payment') ||
-        body.contains('collect') ||
-        body.contains('Refund')) {
-      return (
-        'Payment',
-        Icons.account_balance_wallet_outlined,
-        AppColors.successColor,
-      );
-    }
-    return (
-      'Booking update',
-      Icons.event_available_rounded,
-      AppColors.mainColor,
-    );
-  }
-
-  String description(BuildContext c) {
-    final parts = body.split(' · ');
-    if (booking != null && parts.length == 3) {
-      final action = parts[1];
-      final text = switch (action) {
-        'collect' => 'Payment received',
-        'confirm' => 'Reservation confirmed',
-        'activate' => 'Rental started',
-        'complete' => 'Rental completed',
-        'cancel' => 'Reservation cancelled',
-        'approve extension' => 'Extension approved',
-        'decline extension' => 'Extension declined',
-        'extend' => 'Extension requested',
-        'refund cash' => 'Refund issued',
-        _ => action,
-      };
-      return "${c.t('Booking')} #$booking · ${c.t(text)}";
-    }
-    return c.t(body);
-  }
-}
-
 class _NoticeCard extends StatelessWidget {
-  final _Notice notice;
+  final Notice notice;
   const _NoticeCard(this.notice);
 
   @override
@@ -196,7 +126,15 @@ class _NoticeCard extends StatelessWidget {
     final accent = c.dark ? Color.lerp(color, AppColors.darkText, .35)! : color;
     return Panel(
       padding: 14,
-      onTap: destination == null ? null : () => c.push(destination),
+      onTap: destination == null
+          ? null
+          : () {
+              if (destination == '/profile') {
+                c.go(destination);
+              } else {
+                c.push(destination);
+              }
+            },
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

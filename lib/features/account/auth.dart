@@ -22,13 +22,16 @@ final firebaseReadyProvider = FutureProvider<bool>((ref) async {
 });
 
 Future<void> registerNotifications(RentalApi api) async {
+  final session = api.token;
+  if (session == null) return;
   final messaging = FirebaseMessaging.instance;
   final permission = await messaging.requestPermission();
-  if (permission.authorizationStatus != AuthorizationStatus.authorized) {
+  if (permission.authorizationStatus != AuthorizationStatus.authorized &&
+      permission.authorizationStatus != AuthorizationStatus.provisional) {
     throw const FormatException('Enable notifications in device settings.');
   }
   final token = await messaging.getToken();
-  if (token == null || api.token == null) {
+  if (token == null || api.token != session) {
     throw const FormatException('Please try again.');
   }
   await api.rememberDevice(token);
